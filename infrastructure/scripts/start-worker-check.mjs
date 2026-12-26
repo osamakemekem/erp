@@ -18,25 +18,40 @@ const worker = spawn(process.execPath, [fileURLToPath(entry)], {
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 const exited = once(worker, 'exit');
-const timer = setTimeout(() => {
+const startupTimer = setTimeout(() => {
   console.error('BullMQ worker did not become ready in 15 seconds.');
-  worker.kill();
+  worker.kill('SIGKILL');
   process.exitCode = 1;
 }, 15000);
+let shutdownTimer;
 let output = '';
 let ready = false;
 worker.stdout.on('data', (chunk) => {
+  if (ready) return;
   output += chunk.toString();
   if (output.includes('BullMQ worker ready')) {
     ready = true;
-    clearTimeout(timer);
-    worker.kill();
+    clearTimeout(startupTimer);
+    worker.kill('SIGTERM');
+    shutdownTimer = setTimeout(() => {
+      console.error('BullMQ worker did not stop in 15 seconds.');
+      worker.kill('SIGKILL');
+      process.exitCode = 1;
+    }, 15000);
   }
 });
 try {
-  await exited;
+  const [code, signal] = await exited;
   if (!ready) process.exitCode = 1;
-  else console.log('BullMQ worker connected to Redis.');
+  else if (process.platform !== 'win32' && (code !== 0 || signal !== null)) {
+    console.error('BullMQ worker did not complete its SIGTERM shutdown.');
+    process.exitCode = 1;
+  } else if (!process.exitCode) {
+    console.log(process.platform === 'win32'
+      ? 'BullMQ worker connected to Redis.'
+      : 'BullMQ worker connected to Redis and completed its SIGTERM shutdown.');
+  }
 } finally {
-  clearTimeout(timer);
+  clearTimeout(startupTimer);
+  clearTimeout(shutdownTimer);
 }
