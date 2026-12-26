@@ -99,6 +99,11 @@ try {
   const run = () => worker.runOnce(midday);
   const completed = (id) => database.platformBackupJob.findUniqueOrThrow({ where: { id } });
   const expectedBalances = await controlBalances(database);
+  if (process.argv.includes('--require-control-balances')) {
+    assert.ok(expectedBalances.ledger.length > 0,'Expected posted account totals in the source fixture.');
+    assert.ok(expectedBalances.stock.length > 0,'Expected stock balances in the source fixture.');
+    assert.ok(expectedBalances.valuation.length > 0,'Expected inventory valuations in the source fixture.');
+  }
   const backup = await store.request('backup',null);
   await assert.rejects(store.request('backup',null),(error) => error.code === 'conflict');
   await run();

@@ -31,5 +31,7 @@ jobs:
         run: |
           pnpm test:restricted-api
           pnpm test:restricted-ui
+      - name: Reconcile ledger and inventory after an isolated restore
+        run: pnpm verify:backup --require-control-balances
       - if: always()
         run: pnpm infra:down
