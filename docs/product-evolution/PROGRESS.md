@@ -4,7 +4,7 @@ Updated 2026-12-26. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 119 | 74 | 0 | 16 | 7 | 13 | 9 | 45 |
+| 14 | 1 | 120 | 75 | 0 | 16 | 7 | 13 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -43,6 +43,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P03-002.01 | Verified. One SAR fixture reconciled traced receiving, sales, linked returns, treasury allocations and the ledger. [Demo](SAUDI-DISTRIBUTOR-DEMO.md) |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
 | P01-007.02 | Verified. Invalid workbook contents return HTTP 400. Reader deadlines and failures return HTTP 503 with bounded operational logging. Three Jest and nine focused restricted API tests passed. |
+| P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |
 | P12-001.01 | Verified in canonical GitHub Actions run [51918635909](https://github.com/osamakemekem/erp/actions/runs/51918635909). Commit 29c20d5 passed lint, typecheck, unit tests, builds and standard tests, followed by 38 restricted API and 32 restricted Chromium cases. |
 | P11-001.01 | Verified. Contact CSV preview and atomic confirmation preserved independent company datasets, rejected view-only users and recorded one creation event per contact under retry. [Contacts API](../api/MASTER_DATA.md#contact-import) |
 | P11-001.02 | Verified. Product CSV imports resolve active company references, preserve leading-zero barcodes and recheck conflicts under the commit lock. [Products API](../api/MASTER_DATA.md#product-import) |
