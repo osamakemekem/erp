@@ -24,7 +24,7 @@ The verification column summarizes the source evidence for current scope, primar
 | Projects | Implemented locally | Local costs and reporting | Pilot workflow acceptance |
 | Manufacturing | Implemented locally | Local WIP and actual costs | Contracted scope and production planning |
 | Payment gateways | Partial | Provider and reconciliation fixtures | Merchant approval and settlement |
-| Backup and recovery | Implemented locally | Current encrypted backup and isolated restore passed with local S3 fixture | Independent hosted restore/RPO/RTO |
+| Backup and recovery | Implemented locally | Isolated restore through the local S3 fixture reconciled ledger, stock, trade documents and settlement allocations | Independent hosted restore/RPO/RTO |
 | Reporting and analytics | Implemented locally | Local builder, exports, schedules and date and branch comparisons with independent branch grants | Authoritative report tie-out and load |
 | Shared UI and marketing | Partial | Local UI and routes | AR/EN, accessibility and approved legal copy |
 | Saudi fiscal and UAE packs | Missing | — | Current requirements and technical/professional acceptance |

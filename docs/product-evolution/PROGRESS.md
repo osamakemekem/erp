@@ -4,7 +4,7 @@ Updated 2026-12-26. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 124 | 79 | 0 | 16 | 7 | 13 | 9 | 45 |
+| 14 | 1 | 125 | 80 | 0 | 16 | 7 | 13 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -78,6 +78,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P06-002.04 | Verified locally on 2026-12-26. The focused restricted Inventory and Treasury Chromium cases passed. At 390 px in Arabic, Tab reached the results and shortage action, keyboard scrolling stayed inside the table, and acknowledgment persisted after reload. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/51980945236) passed. |
 | P06-002.05 | Verified locally on 2026-12-26. Restricted Sales Chromium verified that Enter on a quotation result focuses its details and Tab reaches Mark as sent. Order conversion and reconciliation passed in the same case. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/51981374406) passed. |
 | P06-002.06 | Verified locally on 2026-12-26. Restricted Accounting Chromium verified keyboard entry into an existing journal draft and focus restoration after cancel and save, including on a 390 px Arabic viewport. The saved draft posted and balanced at EGP 125.5000 per side. |
+| P01-006.03 | Verified locally on 2026-12-26. The strict isolated recovery drill matched posted customer and vendor documents, opening trade items and settlement allocations against the source, alongside accounting and inventory controls. |
 | P04-001.01 | Verified. Partial order closure released only the unused reservation. Posted deliveries remained billable and returnable. Collections reconciled the customer statement and receivables to zero. |
 | P04-001.02 | Verified. Sales gross margin reconciled SAR 280.0000 revenue and SAR 160.0000 stock cost. The full restricted API and focused Sales Chromium checks passed. |
 | P04-002.01 | Verified. Competing bills matched the remaining received quantity once. Stock, payables, approved price variance and the goods-received clearing account reconciled. |

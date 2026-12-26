@@ -87,7 +87,30 @@ async function controlBalances(client) {
     select: { tenantId: true,companyId: true,productId: true,quantity: true,value: true },
     orderBy: [{ tenantId: 'asc' },{ companyId: 'asc' },{ productId: 'asc' }],
   });
-  return { ledger,stock,valuation };
+  const invoices = await client.salesInvoice.findMany({
+    where: { ledgerEntry: { status: 'posted' } },
+    select: { id: true,tenantId: true,companyId: true,orderId: true,originalInvoiceId: true,kind: true,
+      ledgerEntryId: true,receivableAccountId: true,currency: true,rate: true,total: true,baseTotal: true,dueDate: true },
+    orderBy: { id: 'asc' },
+  });
+  const bills = await client.vendorBill.findMany({
+    where: { ledgerEntry: { status: 'posted' } },
+    select: { id: true,tenantId: true,companyId: true,supplierId: true,originalBillId: true,kind: true,
+      ledgerEntryId: true,currency: true,rate: true,total: true,dueDate: true },
+    orderBy: { id: 'asc' },
+  });
+  const openingItems = await client.treasuryOpeningItem.findMany({
+    where: { batch: { status: 'posted' } },
+    select: { id: true,tenantId: true,companyId: true,contactId: true,controlAccountId: true,kind: true,
+      amount: true,dueDate: true,batch: { select: { currency: true,ledgerEntryId: true } } },
+    orderBy: { id: 'asc' },
+  });
+  const allocations = await client.treasuryAllocation.findMany({
+    select: { id: true,tenantId: true,companyId: true,invoiceId: true,billId: true,openingItemId: true,amount: true,
+      settlement: { select: { id: true,ledgerEntryId: true,reversesId: true,kind: true,currency: true,date: true } } },
+    orderBy: { id: 'asc' },
+  });
+  return { ledger,stock,valuation,invoices,bills,openingItems,allocations };
 }
 
 try {
@@ -103,6 +126,12 @@ try {
     assert.ok(expectedBalances.ledger.length > 0,'Expected posted account totals in the source fixture.');
     assert.ok(expectedBalances.stock.length > 0,'Expected stock balances in the source fixture.');
     assert.ok(expectedBalances.valuation.length > 0,'Expected inventory valuations in the source fixture.');
+    assert.ok(expectedBalances.invoices.length > 0,'Expected posted sales invoices or credits in the source fixture.');
+    assert.ok(expectedBalances.bills.length > 0,'Expected posted vendor bills or debits in the source fixture.');
+    assert.ok(expectedBalances.openingItems.length > 0,'Expected posted opening trade items in the source fixture.');
+    assert.ok(expectedBalances.allocations.some(({ invoiceId }) => invoiceId),'Expected an invoice settlement allocation.');
+    assert.ok(expectedBalances.allocations.some(({ billId }) => billId),'Expected a vendor bill settlement allocation.');
+    assert.ok(expectedBalances.allocations.some(({ openingItemId }) => openingItemId),'Expected an opening item settlement allocation.');
   }
   const backup = await store.request('backup',null);
   await assert.rejects(store.request('backup',null),(error) => error.code === 'conflict');
@@ -132,8 +161,10 @@ try {
     durationMs:restored.durationMs,recoveryAgeMs:Number(restored.recoveryAgeMs) });
   assert.deepEqual(restored.manifest,saved.manifest);
   const restoredBalances = await controlBalances(recovery);
-  assert.ok(JSON.stringify(restoredBalances) === JSON.stringify(expectedBalances),
-    'Restored ledger, stock or valuation differs from the source fixture.');
+  for (const [name,rows] of Object.entries(expectedBalances)) {
+    assert.ok(JSON.stringify(restoredBalances[name]) === JSON.stringify(rows),
+      'Restored ' + name + ' differs from the source fixture.');
+  }
   const duplicate = await store.request('restore',backup.id);
   await run();
   assert.equal((await completed(duplicate.id)).errorCode,'restoreTargetNotEmpty');
@@ -162,6 +193,7 @@ try {
   assert.equal(scheduled[0].status,'complete',scheduled[0].errorCode ?? 'scheduled backup incomplete');
   console.log(`ERP backup restored into ${targetName}. Restore ${restored.durationMs} ms. Snapshot age ${restored.recoveryAgeMs} ms.`);
   console.log(`Compared ${restoredBalances.ledger.length} posted account totals, ${restoredBalances.stock.length} stock balances and ${restoredBalances.valuation.length} valuations.`);
+  console.log(`Compared ${restoredBalances.invoices.length} posted sales documents, ${restoredBalances.bills.length} posted vendor documents, ${restoredBalances.openingItems.length} posted opening trade items and ${restoredBalances.allocations.length} settlement allocations.`);
 } finally {
   await worker.close();
   await recovery.$disconnect();
