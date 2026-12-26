@@ -4,7 +4,7 @@ Updated 2026-12-26. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 126 | 80 | 1 | 16 | 7 | 13 | 9 | 46 |
+| 14 | 1 | 126 | 81 | 0 | 16 | 7 | 13 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -46,7 +46,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |
 | P01-007.04 | Verified. Liveness stayed HTTP 200 and readiness returned HTTP 503 with the failed dependency identified in separate PostgreSQL and Redis failure scenarios. CI run 51963793055 passed. |
 | P12-001.01 | Verified in canonical GitHub Actions run [51918635909](https://github.com/osamakemekem/erp/actions/runs/51918635909). Commit 29c20d5 passed lint, typecheck, unit tests, builds and standard tests, followed by 38 restricted API and 32 restricted Chromium cases. |
-| P12-001.02 | Implemented. The workflow records commit and attempt metadata, checked-in migrations, and individual gate outcomes in a JSON artifact and job summary. Canonical artifact inspection is pending. |
+| P12-001.02 | Verified. The downloaded JSON artifact matched the canonical run's commit, attempt 1, 86 migration directories and 13 successful isolated checks. Local fixtures verified failed and skipped outcomes. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/51985974634) |
 | P11-001.01 | Verified. Contact CSV preview and atomic confirmation preserved independent company datasets, rejected view-only users and recorded one creation event per contact under retry. [Contacts API](../api/MASTER_DATA.md#contact-import) |
 | P11-001.02 | Verified. Product CSV imports resolve active company references, preserve leading-zero barcodes and recheck conflicts under the commit lock. [Products API](../api/MASTER_DATA.md#product-import) |
 | P11-001.03 | Verified. Employee CSV confirmation checks branch management access and records one scoped audit event per new person. The 33 restricted API cases and 17 Chromium cases passed on 78 migrations. [HR API](../api/HR_PAYROLL.md#employee-import) |
