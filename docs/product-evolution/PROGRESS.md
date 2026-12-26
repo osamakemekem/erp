@@ -4,7 +4,7 @@ Updated 2026-12-26. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 115 | 70 | 0 | 15 | 7 | 14 | 9 | 45 |
+| 14 | 1 | 115 | 70 | 0 | 16 | 7 | 13 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -109,3 +109,5 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 ## Remaining P0 work
 
 Hosted ingress and deployed role review, provider delivery, physical-key recovery, independent restore, qualified accounting review and Saudi fiscal onboarding remain release gates. The platform and payment fixtures used local providers. [Master roadmap](MASTER-ROADMAP.md)
+
+P01-005 is in progress. Runtime dependency audit initially reported three high and three moderate advisories. Commit 0fe9b6e reduced the findings to one high and one moderate, and canonical CI run 51920673153 passed. Deepmerge-ts and cron-parser remediation remains open.

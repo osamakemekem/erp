@@ -16,3 +16,7 @@
 | EVO-I12 | High | Assisted pilot and support | Company setup reviews and a customer-to-operator case handoff passed locally with synthetic participants | Name the design partner and support owner, authorize the pilot environment and run the assisted setup and tracked case handoff | External acceptance blocked under P11-002 |
 
 The legacy [known issues](../KNOWN_ISSUES.md) describe existing provider, accounting and payroll dependencies.
+
+## Runtime dependency follow-up, 2026-12-26
+
+pnpm audit --prod still reports a high advisory in deepmerge-ts 7.1.5 through Prisma configuration and a moderate advisory in cron-parser 4.9.0 through BullMQ. P01-005 owns compatibility-reviewed upgrades. The patched resolutions for Effect, semver, unzipper and uuid passed canonical CI run 51920673153.
