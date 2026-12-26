@@ -97,6 +97,8 @@ export function LedgerWorkspace({ companyPath, timeZone }: { companyPath: string
   const [activity, setActivity] = useState<Activity>();
   const [range, setRange] = useState({ from: '', to: '' });
   const [edit, setEdit] = useState<Entry>();
+  const journalField = useRef<HTMLSelectElement>(null);
+  const editTrigger = useRef<HTMLButtonElement>(null);
   const [lineKeys, setLineKeys] = useState(newLines);
   const nextLine = useRef(3);
   const idempotency = useRef('');
@@ -124,6 +126,18 @@ export function LedgerWorkspace({ companyPath, timeZone }: { companyPath: string
     });
     return () => controller.abort();
   }, [load]);
+
+  useEffect(() => {
+    const trigger = editTrigger.current;
+    if (!trigger) return;
+    if (edit) {
+      journalField.current?.focus();
+    } else {
+      editTrigger.current = null;
+      const target = trigger.isConnected ? trigger : journalField.current;
+      target?.focus();
+    }
+  }, [edit]);
 
   async function send(path: string, data: object, method = 'POST') {
     setBusy(true);
@@ -399,7 +413,11 @@ export function LedgerWorkspace({ companyPath, timeZone }: { companyPath: string
                 {' · ' + t(['مدين', 'Debit']) + ' '}<bdi>{line.debit}</bdi>{' · ' + t(['دائن', 'Credit']) + ' '}<bdi>{line.credit}</bdi></li>)}</ul>
             </details></td><td>{t(entry.status === 'posted' ? ['مرحل', 'Posted'] : ['مسودة', 'Draft'])}</td><td><bdi>{shortDate(entry.date)}</bdi></td>
             <td className="team-grant">{entry.status === 'draft' ? <>
-              {setup.capabilities.update && <button className="enterprise-row-link" type="button" disabled={busy} onClick={() => begin(entry)}>{t(['تعديل المسودة', 'Edit draft'])}</button>}
+              {setup.capabilities.update && <button className="enterprise-row-link" type="button" disabled={busy} onClick={(event) => {
+                editTrigger.current = event.currentTarget;
+                if (edit?.id === entry.id) journalField.current?.focus();
+                else begin(entry);
+              }}>{t(['تعديل المسودة', 'Edit draft'])}</button>}
               {setup.capabilities.post && <button className="enterprise-row-link" type="button" disabled={busy} onClick={() => {
                 if (window.confirm(t(['ترحيل هذا القيد؟', 'Post this ledger entry?']))) void send('/entries/' + entry.id + '/post', {});
               }}>{t(['ترحيل القيد', 'Post entry'])}</button>}
@@ -431,7 +449,7 @@ export function LedgerWorkspace({ companyPath, timeZone }: { companyPath: string
           ? <form className="enterprise-form" aria-label={t(['مسودة قيد', 'Journal draft'])} key={edit?.id ?? 'new'} onSubmit={saveDraft}>
             <h3>{t(edit ? ['تعديل مسودة', 'Edit draft'] : ['قيد جديد', 'New journal entry'])}</h3>
             <div className="enterprise-fields">
-              <label>{t(['دفتر اليومية', 'Journal'])}<select name="journalId" defaultValue={edit?.journalId} required>
+              <label>{t(['دفتر اليومية', 'Journal'])}<select ref={journalField} name="journalId" defaultValue={edit?.journalId} required>
                 {setup.journals.map((item) => <option value={item.id} key={item.id}>{item.code} · {item.name}</option>)}</select></label>
               <label>{t(['تاريخ القيد', 'Entry date'])}<input type="date" name="date" defaultValue={edit ? shortDate(edit.date) : day()} required /></label>
               <label>{t(['عملة القيد', 'Entry currency'])}<input name="currency" maxLength={3} dir="ltr" defaultValue={edit?.currency ?? setup.baseCurrency} required /></label>

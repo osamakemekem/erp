@@ -57,6 +57,27 @@ test('accounting workspace creates a ledger draft, posts it, and displays posted
   await form.getByRole('button', { name: 'Save draft' }).click();
   const row = page.getByRole('row').filter({ hasText: 'Opening funds' });
   await expect(row.getByRole('cell', { name: 'Draft', exact: true })).toBeVisible();
+  const edit = row.getByRole('button', { name: 'Edit draft' });
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
+  await expect(form.getByRole('combobox', { name: 'Journal', exact: true })).toBeFocused();
+  await form.getByLabel('Entry description').fill('Discarded change');
+  await form.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(edit).toBeFocused();
+  await expect(row).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Switch language' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await row.getByRole('button', { name: 'تعديل المسودة' }).press('Enter');
+  const localizedDraft = page.getByRole('form', { name: 'مسودة قيد' });
+  await expect(localizedDraft.getByRole('combobox', { name: 'دفتر اليومية', exact: true })).toBeFocused();
+  await expect(localizedDraft.getByLabel('وصف القيد')).toHaveValue('Opening funds');
+  await localizedDraft.getByLabel('وصف القيد').fill('Opening funds reviewed');
+  await localizedDraft.getByRole('button', { name: 'حفظ المسودة' }).press('Enter');
+  await expect(row).toContainText('Opening funds reviewed');
+  await expect(row.getByRole('button', { name: 'تعديل المسودة' })).toBeFocused();
+  await page.getByRole('button', { name: 'تبديل اللغة' }).click();
   page.once('dialog', (dialog) => void dialog.accept());
   await row.getByRole('button', { name: 'Post entry' }).click();
   await expect(row.getByRole('cell', { name: 'Posted', exact: true })).toBeVisible();
@@ -193,7 +214,10 @@ test('financial planning reports postings and reversals and finalizes the fiscal
   await close.getByLabel('Closing journal').selectOption(journal.id);
   await close.getByLabel('Retained earnings account').selectOption(equity.id);
   page.once('dialog', (dialog) => void dialog.accept());
+  const closingResponse = page.waitForResponse((response) => response.request().method() === 'POST'
+    && new URL(response.url()).pathname.endsWith('/ledger/years/' + year.id + '/close'));
   await close.getByRole('button', { name: 'Close fiscal year' }).click();
+  expect((await closingResponse).status(), 'Fiscal close response').toBe(201);
   await expect(page.getByText(/Fiscal year closed.*GEN-/)).toBeVisible();
 
   const afterClosing = await (await request.get(path + '/years/' + year.id + '/close-preview')).json();
