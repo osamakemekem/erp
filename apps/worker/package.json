@@ -17,7 +17,8 @@
     "@erp/config": "workspace:*",
     "@erp/database": "workspace:*",
     "@erp/queue": "workspace:*",
-    "bullmq": "^5.63.0",
+    "bullmq": "6.9.2",
+    "ioredis": "^5.8.0",
     "zod": "^4.6.7"
   }
 }

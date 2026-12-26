@@ -10,7 +10,7 @@
     "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },
   "dependencies": {
-    "bullmq": "5.81.6",
+    "bullmq": "6.9.2",
     "ioredis": "^5.8.0"
   },
   "exports": {
