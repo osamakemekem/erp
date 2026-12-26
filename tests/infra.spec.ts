@@ -26,6 +26,10 @@ test('API readiness checks the isolated PostgreSQL and Redis instances', async (
   }).toEqual({ code: 200, payload: { status: 'ok', checks: { postgres: 'ok', redis: 'ok' } } });
 });
 
+test('liveness stays up and readiness identifies a failed dependency', async () => {
+  await promisify(execFile)(process.execPath, ['tests/fixtures/dependency-readiness.mjs'], { timeout: 20_000 });
+});
+
 test('hosted readiness accepts the restricted login and rejects the fixture administrator', async () => {
   test.skip(!process.env.ERP_VERIFY_API_DATABASE_URL, 'Requires the isolated restricted-role fixture');
   const { stdout } = await promisify(execFile)(process.execPath, ['tests/fixtures/hosted-readiness.mjs']);
