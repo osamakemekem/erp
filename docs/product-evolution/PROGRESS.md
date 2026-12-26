@@ -113,3 +113,5 @@ Hosted ingress and deployed role review, provider delivery, physical-key recover
 P01-005 is in progress. Runtime dependency audit initially reported three high and three moderate advisories. Commit 0fe9b6e reduced the findings to one high and one moderate, and canonical CI run 51920673153 passed. Deepmerge-ts and cron-parser remediation remains open.
 
 P01-005.01 is VERIFIED. The six reported production dependency advisories were resolved, the follow-up audit reported zero, and canonical CI run 51921857196 passed every gate on commit 8c83b77. P01-005 remains IN_PROGRESS for the rest of its security/privacy scope.
+
+P01-005 now has a persistent production dependency audit gate. Canonical CI run 51922619297 passed it and all regression stages. Retention periods and the approving owner were requested for lifecycle controls. Task counts are unchanged.
