@@ -15,7 +15,7 @@
 | Security and privacy | Closed critical findings, audited secrets/retention, access reviews, approved hosting/subprocessors, incident and data-rights owners |
 | Recovery and capacity | Independent restore against agreed RPO/RTO, alert exercise, production-volume thresholds and reconciled concurrent stock and financial flows |
 | Accounting and fiscal | Signed migration, inventory, AR/AP and close reconciliations; scoped tax acceptance and authorized fiscal integration evidence |
-| Release engineering | Built release artifacts, safe migration plan, staging/test logs, known limitations, deploy/rollback/restore rehearsal and explicit release approval |
+| Release engineering | Built release artifacts, safe migration plan, staging/test logs, known limitations, deploy/rollback/restore rehearsal and explicit release approval. [Release and rollback runbook](RELEASE-ROLLBACK.md) |
 | Commercial | Authorized merchant reconciliation, approved seller/legal terms/pricing, support ownership, accepted pilot scope and results |
 
 Collect worker events named `platform.backup.job` for persisted backup and restore outcomes. A failed event carries the job kind, elapsed milliseconds and a bounded application error code. A successful restore also carries the snapshot age at the start of restoration. Use job history in the platform console to investigate the outcome. Test routing a failed event to the named owner during the independent recovery drill.

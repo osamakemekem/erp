@@ -1,0 +1,25 @@
+# Release and rollback runbook
+
+Use this procedure for the six OR ERP services. Record one release commit and the immutable deployment or image identifier for each of the four frontends, the API and the worker. Record the corresponding identifiers for the currently running release, the release owner, the database migration reviewer and the approval for the target environment.
+
+## Before deployment
+
+1. Confirm that the exact release commit passed the repository build and both restricted suites. Record the CI run and the list of migrations between the running and candidate commits.
+2. Review compatibility in both directions. Record whether the old API and worker can read records written by the new release and operate against the database after the candidate migrations. Rehearse forward application and the chosen rollback path on a dedicated staging dataset.
+3. Record the latest recoverable snapshot and confirm the operator can access its archive and key through approved credentials. Record the approved recovery point and recovery time objectives, the independent restore target, and the procedure for preserving or replaying activity after the snapshot. [Backup and recovery](../api/BACKUP_RECOVERY.md)
+4. Record which integrations can send mail, capture payments, issue fiscal documents or post business records. Agree how to pause and resume these operations during recovery, and identify who reconciles any externally accepted events.
+
+## Deploy and check
+
+Apply the reviewed migrations through the authorized deployment procedure and record the resulting migration state. Deploy the candidate services in the order confirmed in the compatibility review. Use the same release identifiers recorded before deployment. [Hosting layout](../VERCEL_HOSTING.md)
+
+Check API readiness at `/api/v1/health/ready` and verify the worker can process an approved staging job. Exercise sign-in, tenant boundary checks and the staged posting and reporting journeys. Compare posted journal and inventory totals with the pre-release evidence and the expected effects of the test transactions. Record the observed results and decision before reopening the environment to ordinary traffic. [Quality gates](QUALITY-GATES.md)
+
+## Recover from a failed release
+
+1. Record the failure time, active release identifiers, migration state and affected operations. If transactions or provider effects may be inconsistent, pause the affected writes and workers through the approved incident procedure. Preserve diagnostic evidence and provider references.
+2. If the compatibility review and rehearsal established that the previous services can operate with the current database state, redeploy the recorded previous versions as a compatible set. Keep the applied migrations and posted records in place. Confirm readiness and reconcile the affected workflows before restoring traffic.
+3. If versions are incompatible, keep traffic paused while the incident owner selects a forward fix or a restoration to the approved empty recovery database. Check the recovered migration history, scoped record counts and financial and inventory totals. Reconcile committed activity and provider effects after the recovery point before requesting a traffic switch. Use the approved recovery procedure for any switch. [Backup and recovery](../api/BACKUP_RECOVERY.md)
+4. Record the final service and database identifiers, recovery point, recovery duration, unresolved transactions and reviewer signoff. Resume workers and traffic when the incident owner accepts the reconciliation.
+
+Repository CI and the local synthetic restore are available as evidence. Record the actual staged rollback and independent recovery separately before approving production readiness.
