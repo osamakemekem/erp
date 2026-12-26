@@ -4,7 +4,7 @@ Updated 2026-12-26. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 116 | 71 | 0 | 16 | 7 | 13 | 9 | 45 |
+| 14 | 1 | 117 | 72 | 0 | 16 | 7 | 13 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -115,3 +115,5 @@ P01-005 is in progress. Runtime dependency audit initially reported three high a
 P01-005.01 is VERIFIED. The six reported production dependency advisories were resolved, the follow-up audit reported zero, and canonical CI run 51921857196 passed every gate on commit 8c83b77. P01-005 remains IN_PROGRESS for the rest of its security/privacy scope.
 
 P01-005 now has a persistent production dependency audit gate. Canonical CI run 51922619297 passed it and all regression stages. Retention periods and the approving owner were requested for lifecycle controls. Task counts are unchanged.
+
+P01-005.02 is VERIFIED in CI run 51923341492. All four frontends return the expected isolation headers and 33 restricted Chromium cases passed.
