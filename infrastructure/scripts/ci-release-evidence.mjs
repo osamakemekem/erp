@@ -11,6 +11,7 @@ const checks = {
   typecheck: env.CHECK_TYPECHECK,
   unit: env.CHECK_UNIT,
   build: env.CHECK_BUILD,
+  migrationUpgrade: env.CHECK_MIGRATION_UPGRADE,
   standardIntegration: env.CHECK_STANDARD_INTEGRATION,
   restrictedApi: env.CHECK_RESTRICTED_API,
   restrictedBrowser: env.CHECK_RESTRICTED_BROWSER,

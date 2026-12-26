@@ -35,6 +35,9 @@ jobs:
         id: unit
       - run: pnpm build
         id: build
+      - name: Rehearse an isolated forward migration
+        id: migration_upgrade
+        run: pnpm verify:upgrade
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
         id: standard
@@ -62,6 +65,7 @@ jobs:
           CHECK_TYPECHECK: ${{ steps.typecheck.outcome || 'skipped' }}
           CHECK_UNIT: ${{ steps.unit.outcome || 'skipped' }}
           CHECK_BUILD: ${{ steps.build.outcome || 'skipped' }}
+          CHECK_MIGRATION_UPGRADE: ${{ steps.migration_upgrade.outcome || 'skipped' }}
           CHECK_STANDARD_INTEGRATION: ${{ steps.standard.outcome || 'skipped' }}
           CHECK_RESTRICTED_API: ${{ steps.restricted_api.outcome || 'skipped' }}
           CHECK_RESTRICTED_BROWSER: ${{ steps.restricted_ui.outcome || 'skipped' }}
