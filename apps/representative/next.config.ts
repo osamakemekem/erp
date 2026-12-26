@@ -14,6 +14,7 @@ const config: NextConfig = {
         { key: 'Referrer-Policy', value: 'no-referrer' },
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
         { key: 'Permissions-Policy', value: 'geolocation=(self)' },
       ] },
       { source: '/worker.js', headers: [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }] },

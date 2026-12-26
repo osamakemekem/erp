@@ -1,6 +1,20 @@
 import { expect, test } from '@playwright/test';
 import { loginPage, verifiedFixture } from './auth-fixtures';
-import { browserOrigin, marketingOrigin } from './verification-origins';
+import { browserOrigin, marketingOrigin, representativeOrigin } from './verification-origins';
+
+test('all frontend surfaces return browser isolation headers', async ({ request }) => {
+  for (const origin of [browserOrigin.company, browserOrigin.platform, marketingOrigin, representativeOrigin]) {
+    const response = await request.get(origin + '/');
+    expect(response.status(), origin).toBe(200);
+    const headers = response.headers();
+    expect(headers['x-frame-options'], origin).toBe('DENY');
+    expect(headers['x-content-type-options'], origin).toBe('nosniff');
+    expect(headers['referrer-policy'], origin).toBe('no-referrer');
+    expect(headers['content-security-policy'], origin).toContain("frame-ancestors 'none'");
+    expect(headers['content-security-policy'], origin).toContain("base-uri 'self'");
+    expect(headers['content-security-policy'], origin).toContain("object-src 'none'");
+  }
+});
 
 test('workspace persists language, direction and theme across reload', async ({ page, request }) => {
   await loginPage(page, 'company', await verifiedFixture(request, 'company'));
