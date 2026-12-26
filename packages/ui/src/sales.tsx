@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { Text } from '@erp/i18n';
 import { usePreferences } from './index';
 import { readTraceInputs, StockTraceFields } from './stock-trace-fields';
@@ -407,6 +407,8 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
   const [version,setVersion] = useState(0);
   const [results,setResults] = useState<Results>();
   const [detail,setDetail] = useState<Detail>();
+  const detailRegion = useRef<HTMLElement>(null);
+  const focusDetailsOnOpen = useRef(false);
   const [draft,setDraft] = useState<Draft>();
   const [approving,setApproving] = useState(false);
   const [posting,setPosting] = useState<{ kind: PostingKind; invoice?: Invoice }>();
@@ -427,7 +429,16 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
     return () => controller.abort();
   },[base,kind,page,version]);
 
-  async function open(path: string, method?: string, body?: object) {
+  useEffect(() => {
+    if (focusDetailsOnOpen.current) {
+      focusDetailsOnOpen.current = false;
+      detailRegion.current?.focus();
+    }
+  }, [detail]);
+
+  async function open(path: string, { method, body, focusDetails = false }: {
+    method?: string; body?: object; focusDetails?: boolean;
+  } = {}) {
     setPending(true); setFailure(undefined);
     try {
       if (method) {
@@ -438,7 +449,9 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
         setKind(saved.kind); setPage(1); setVersion((previous) => previous + 1);
         path = '/documents/' + saved.id;
       }
-      setDetail(await request<Detail>(base,path));
+      const loaded = await request<Detail>(base,path);
+      focusDetailsOnOpen.current = focusDetails;
+      setDetail(loaded);
     } catch (error) {
       setFailure(error instanceof SalesError ? error.status : 500);
     } finally {
@@ -505,8 +518,9 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
       ? ['راجع حالة المستند والأسعار والتواريخ والائتمان والمخزون.','Check document state, prices, dates, customer credit and available stock.']
       : ['تعذر إتمام عملية المبيعات.','The sales operation could not be completed.'])}</p>}
     {draft && setup && <DraftForm key={draft.id} base={base} setup={setup} draft={draft} pending={pending}
-      save={(input) => void open('/documents','POST',input)} close={() => setDraft(undefined)} />}
-    {!draft && record && detail && <section className="enterprise-form" aria-label={t(['تفاصيل المبيعات','Sales document details'])}>
+      save={(input) => void open('/documents',{ method:'POST',body:input })} close={() => setDraft(undefined)} />}
+    {!draft && record && detail && <section ref={detailRegion} tabIndex={-1} className="enterprise-form"
+      aria-label={t(['تفاصيل المبيعات','Sales document details'])}>
       <h4>{record.number} · {t(states[record.status])}</h4>
       <p>{record.customerName} · <bdi>{record.date.slice(0,10)} · {record.currency}</bdi></p>
       {record.validThrough && <p>{t(['صالح حتى','Valid through'])} <bdi>{record.validThrough.slice(0,10)}</bdi></p>}
@@ -523,7 +537,7 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
           const locations = Object.fromEntries(stockLines.map(({ id }) => [id,data.get(id)]));
-          void open('/documents/' + record.id + '/approve','PATCH',{ date:data.get('date'),locations });
+          void open('/documents/' + record.id + '/approve',{ method:'PATCH',body:{ date:data.get('date'),locations } });
         }}>
         <label>{t(['تاريخ الاعتماد','Approval date'])}<input name="date" type="date" min={record.date.slice(0,10)}
           defaultValue={businessDate(setup.company.timeZone)} required /></label>
@@ -542,7 +556,7 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
       </form>}
       <div className="enterprise-actions">
         {setup?.capabilities.update && transitions.map((status) => <button key={status} type="button" className="button button-subtle"
-          disabled={pending} onClick={() => void open('/documents/' + record.id + '/decision','PATCH',{ status })}>
+          disabled={pending} onClick={() => void open('/documents/' + record.id + '/decision',{ method:'PATCH',body:{ status } })}>
           {t(actions[status] ?? states[status])}</button>)}
         {setup?.capabilities.create && record.kind === 'quote' && record.status === 'accepted' && <button type="button"
           className="button button-solid" disabled={pending} onClick={() => newDocument('order',record)}>{t(['تحويل إلى أمر بيع','Create order from quotation'])}</button>}
@@ -551,7 +565,7 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
         {setup?.capabilities.approve && record.status === 'approved' && <button type="button" className="button button-subtle" disabled={pending}
           onClick={() => {
             if (window.confirm(t(['إلغاء أمر البيع المعتمد؟','Cancel the approved sales order?']))) {
-              void open('/documents/' + record.id + '/cancel-approval','PATCH',{});
+              void open('/documents/' + record.id + '/cancel-approval',{ method:'PATCH',body:{} });
             }
           }}>{t(['إلغاء أمر البيع المعتمد','Cancel approved order'])}</button>}
         {setup?.capabilities.post && (record.status === 'approved' || record.status === 'cancelled') && !posting && <>
@@ -603,7 +617,7 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
         .map((label) => <th scope="col" key={label[1]}>{t(label)}</th>)}</tr></thead>
       <tbody>{results.rows.map((row) => <tr key={row.id}><td><button type="button" className="enterprise-row-link"
         disabled={pending} onClick={() => { setDraft(undefined); setApproving(false); setPosting(undefined); setEtaInvoice(undefined);
-          void open('/documents/' + row.id); }}>{row.number}</button></td>
+          void open('/documents/' + row.id,{ focusDetails:true }); }}>{row.number}</button></td>
         <td>{row.customerName}</td><td><bdi>{row.date.slice(0,10)}</bdi></td><td>{t(states[row.status])}</td></tr>)}</tbody>
     </table></div> : results && <p>{t(['لا توجد مستندات مبيعات.','No sales documents.'])}</p>}
     {results && results.total > results.pageSize && <div className="enterprise-actions">

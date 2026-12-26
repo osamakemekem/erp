@@ -4,7 +4,7 @@ Updated 2026-12-26. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 122 | 77 | 0 | 16 | 7 | 13 | 9 | 45 |
+| 14 | 1 | 123 | 78 | 0 | 16 | 7 | 13 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -76,6 +76,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P06-002.02 | Verified locally. Both restricted Chromium cases passed for English and Arabic navigation search, one result per destination, read-only access, and Escape dismissal. Root lint passed. |
 | P06-002.03 | Verified locally on 2026-12-26. Both restricted navigation Chromium cases passed. Native browser validation rejected slashes and accepted underscores and hyphens for company and branch codes. Root lint passed. |
 | P06-002.04 | Verified locally on 2026-12-26. The focused restricted Inventory and Treasury Chromium cases passed. At 390 px in Arabic, Tab reached the results and shortage action, keyboard scrolling stayed inside the table, and acknowledgment persisted after reload. |
+| P06-002.05 | Verified locally on 2026-12-26. Restricted Sales Chromium verified that Enter on a quotation result focuses its details and Tab reaches Mark as sent. Order conversion and reconciliation passed in the same case. |
 | P04-001.01 | Verified. Partial order closure released only the unused reservation. Posted deliveries remained billable and returnable. Collections reconciled the customer statement and receivables to zero. |
 | P04-001.02 | Verified. Sales gross margin reconciled SAR 280.0000 revenue and SAR 160.0000 stock cost. The full restricted API and focused Sales Chromium checks passed. |
 | P04-002.01 | Verified. Competing bills matched the remaining received quantity once. Stock, payables, approved price variance and the goods-received clearing account reconciled. |

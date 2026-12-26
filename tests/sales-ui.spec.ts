@@ -63,6 +63,11 @@ test('sales converts an accepted priced quotation into one audited sales order',
   const detail = page.getByRole('region',{ name:'Sales document details' });
   await expect(detail.getByRole('heading',{ name:/SQ-2026-.*Draft/ })).toBeVisible();
   const quote = (await (await request.get(sales + '?kind=quote')).json()).rows[0];
+  const quoteResult = page.getByRole('row').getByRole('button',{ name:quote.number,exact:true });
+  await quoteResult.press('Enter');
+  await expect(detail).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(detail.getByRole('button',{ name:'Mark as sent' })).toBeFocused();
   const conversion = { kind:'order',quoteId:quote.id,date,idempotencyKey:randomUUID() };
   expect((await request.post(sales,{ headers,data:conversion })).status()).toBe(409);
   await detail.getByRole('button',{ name:'Mark as sent' }).click();
