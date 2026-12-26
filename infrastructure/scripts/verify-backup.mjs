@@ -70,6 +70,25 @@ const settings = backupSettings({ NODE_ENV: 'development',ERP_BACKUP_ENABLED: 't
 },source.href);
 const outcomes = [];
 const worker = platformBackups(source.href,settings,(event) => outcomes.push(JSON.parse(JSON.stringify(event))));
+const recovery = new PrismaClient({ datasourceUrl: target.href,log: [] });
+
+async function controlBalances(client) {
+  const ledger = await client.ledgerLine.groupBy({
+    by: ['tenantId','companyId','accountId'],
+    where: { entry: { status: 'posted' } },
+    orderBy: [{ tenantId: 'asc' },{ companyId: 'asc' },{ accountId: 'asc' }],
+    _sum: { baseDebit: true,baseCredit: true },
+  });
+  const stock = await client.stockBalance.findMany({
+    select: { tenantId: true,companyId: true,locationId: true,productId: true,onHand: true,reserved: true },
+    orderBy: [{ tenantId: 'asc' },{ companyId: 'asc' },{ locationId: 'asc' },{ productId: 'asc' }],
+  });
+  const valuation = await client.stockValuation.findMany({
+    select: { tenantId: true,companyId: true,productId: true,quantity: true,value: true },
+    orderBy: [{ tenantId: 'asc' },{ companyId: 'asc' },{ productId: 'asc' }],
+  });
+  return { ledger,stock,valuation };
+}
 
 try {
   const email = randomUUID() + '@example.invalid';
@@ -79,6 +98,7 @@ try {
   const midday = new Date('2000-01-01T12:00:00Z');
   const run = () => worker.runOnce(midday);
   const completed = (id) => database.platformBackupJob.findUniqueOrThrow({ where: { id } });
+  const expectedBalances = await controlBalances(database);
   const backup = await store.request('backup',null);
   await assert.rejects(store.request('backup',null),(error) => error.code === 'conflict');
   await run();
@@ -106,6 +126,9 @@ try {
   assert.deepEqual(outcomes[2],{ level:'info',event:'platform.backup.job',kind:'restore',status:'complete',
     durationMs:restored.durationMs,recoveryAgeMs:Number(restored.recoveryAgeMs) });
   assert.deepEqual(restored.manifest,saved.manifest);
+  const restoredBalances = await controlBalances(recovery);
+  assert.ok(JSON.stringify(restoredBalances) === JSON.stringify(expectedBalances),
+    'Restored ledger, stock or valuation differs from the source fixture.');
   const duplicate = await store.request('restore',backup.id);
   await run();
   assert.equal((await completed(duplicate.id)).errorCode,'restoreTargetNotEmpty');
@@ -133,8 +156,10 @@ try {
   assert.equal(scheduled.length,1);
   assert.equal(scheduled[0].status,'complete',scheduled[0].errorCode ?? 'scheduled backup incomplete');
   console.log(`ERP backup restored into ${targetName}. Restore ${restored.durationMs} ms. Snapshot age ${restored.recoveryAgeMs} ms.`);
+  console.log(`Compared ${restoredBalances.ledger.length} posted account totals, ${restoredBalances.stock.length} stock balances and ${restoredBalances.valuation.length} valuations.`);
 } finally {
   await worker.close();
+  await recovery.$disconnect();
   await database.$disconnect();
   await new Promise((resolve) => server.close(resolve));
 }

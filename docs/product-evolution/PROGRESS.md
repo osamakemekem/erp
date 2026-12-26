@@ -4,7 +4,7 @@ Updated 2026-12-26. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 118 | 73 | 0 | 16 | 7 | 13 | 9 | 45 |
+| 14 | 1 | 119 | 74 | 0 | 16 | 7 | 13 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -38,6 +38,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P02-003.01 | Verified. The restricted distributor fixture reconciled one traced lot across a receiving branch and a separate dispatch branch. It passed on 86 migrations. |
 | P06-001 | Verified on Chromium. The mobile workspace preserved its selected branch in both directions. Keyboard navigation and light and dark primary action contrast passed. |
 | P01-006.01 | Verified. Current synthetic backup and isolated restoration passed against the loopback storage fixture. P01-006 remains blocked for independent staging recovery. |
+| P01-006.02 | Verified locally. The recovered fixture matched 4,767 posted account totals, 1,126 stock balances and 933 stock valuations by their company scope. |
 | P03-001.01 | Verified official Saudi sources and logged dated links. P03-001 is blocked on the pilot entity's taxpayer notice, issuance owner and qualified tax/privacy review. |
 | P03-002.01 | Verified. One SAR fixture reconciled traced receiving, sales, linked returns, treasury allocations and the ledger. [Demo](SAUDI-DISTRIBUTOR-DEMO.md) |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
