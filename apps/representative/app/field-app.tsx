@@ -183,7 +183,8 @@ export function FieldApp({ email }: { email: string }) {
   }
 
   function chooseCustomer(id: string) {
-    setCustomerId(id); setProductSearch(''); setProducts([]); cancel(); setError(undefined);
+    if (id !== customerId || productSearch !== '') setProducts([]);
+    setCustomerId(id); setProductSearch(''); cancel(); setError(undefined);
   }
 
   async function changeDraft(draft: Draft, discard: boolean) {

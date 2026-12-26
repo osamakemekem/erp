@@ -116,6 +116,9 @@ test('a field representative checks in and syncs a mobile order through shipment
     const orderInput = { date, reference: 'Mobile stock order', idempotencyKey: randomUUID(),
       lines: [{ productId: product.id, unitId: unit.id, expectedPrice: '19', quantity: '2' }] };
     expect((await agent.post(scopedCustomer + '/orders', { headers, data: orderInput })).status()).toBe(409);
+    await expect(page.getByRole('button', { name: 'New order' })).toBeEnabled();
+    await page.getByRole('button', { name: 'FIELD-BUYER · Field buyer' }).click();
+    await expect(page.getByRole('button', { name: 'New order' })).toBeEnabled();
     await page.getByRole('button', { name: 'New order' }).click();
     const orderForm = page.getByRole('form', { name: 'New order' });
     await orderForm.getByLabel('Date', { exact: true }).fill(date);
