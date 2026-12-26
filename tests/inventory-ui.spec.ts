@@ -140,4 +140,29 @@ test('opening stock workbook creates a reviewable draft that posts through Inven
   await count.getByRole('button', { name: 'Post count' }).click();
   const postedCount = page.getByRole('row').filter({ hasText: 'Barcode count' });
   await expect(postedCount.getByRole('cell')).toHaveText(['Barcode count','2026-01-03','BX-1 · Stock box','MAIN / Rack A','3','3','0']);
+
+  await create('/inventory/reorder-rules', {
+    productId: product.id, locationId: destination.id, minimum: '2', target: '5', active: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Switch language' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await page.getByRole('button', { name: 'تنبيهات نقص المخزون', exact: true }).click();
+  const alerts = page.getByRole('region', { name: 'تنبيهات نقص المخزون', exact: true });
+  const shortage = alerts.getByRole('row').filter({ hasText: 'STAGE / Rack B' });
+  await expect(shortage).toContainText('Stock box');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByLabel('حالة التنبيه').focus();
+  await page.keyboard.press('Tab');
+  await expect(alerts).toBeFocused();
+  await alerts.press('ArrowLeft');
+  await expect.poll(() => alerts.evaluate((element) => element.scrollLeft)).toBeLessThan(0);
+  await page.keyboard.press('Tab');
+  const acknowledge = shortage.getByRole('button', { name: 'تحديد كمقروء' });
+  await expect(acknowledge).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(shortage.getByRole('cell', { name: 'مقروء', exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'تنبيهات نقص المخزون', exact: true }).click();
+  await expect(shortage.getByRole('cell', { name: 'مقروء', exact: true })).toBeVisible();
 });

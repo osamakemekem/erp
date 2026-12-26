@@ -11,7 +11,7 @@ The verification column summarizes the source evidence for current scope, primar
 | SaaS billing | Partial | Local trial, checkout and lifecycle fixtures | Approved plans, live merchant and reconciliation |
 | Finance and accounting | Implemented locally | Distributor stock and trade balances reconciled through concurrent fiscal close | Qualified finance and accounting close |
 | Contacts and product catalog | Implemented locally | Master data API and UI tests | Pilot data and import validation |
-| Inventory | Implemented locally | Counts, barcode-driven transfers, receipt aging, reservations, valuation and concurrent posting | Pilot stock reconciliation |
+| Inventory | Implemented locally | Counts, barcode-driven transfers, receipt aging, Arabic mobile shortage acknowledgment, reservations, valuation and concurrent posting | Pilot stock reconciliation |
 | Purchasing | Implemented locally | Partial receipts, competing bills, approved variance, supplier returns, GRNI and supplier delivery performance | Pilot AP and stock tie-out |
 | Sales and invoicing | Implemented locally | Partial order close, traced returns, customer statements, gross margin and Egypt ETA fixtures | Saudi accepted invoice source and pilot AR |
 | Treasury and bank reconciliation | Implemented locally | Local settlement, aging and reconciliation | Pilot AR/AP and bank cutover |

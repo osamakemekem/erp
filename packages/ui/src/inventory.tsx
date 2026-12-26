@@ -648,7 +648,8 @@ export function InventoryWorkspace({ companyPath }: { companyPath: string }) {
         </div>
       </section>}
       {!loading && result && (result.rows.length === 0 ? <p>{t(['لا توجد سجلات مطابقة.', 'No matching stock records.'])}</p> :
-        <div className="enterprise-table-wrap"><table className="enterprise-table">
+        <div className="enterprise-table-wrap" role="region" aria-label={t(panels[panel])} tabIndex={0}>
+          <table className="enterprise-table">
           <thead><tr>{columns[panel].map((label) => <th scope="col" key={label[1]}>{t(label)}</th>)}</tr></thead>
           <tbody>{result.rows.map((row) => <tr key={row.id}>{cells(row)}</tr>)}</tbody>
         </table></div>)}
