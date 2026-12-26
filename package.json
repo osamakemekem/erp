@@ -16,7 +16,7 @@
   },
   "scripts": {
     "verify": "node infrastructure/scripts/verify.mjs",
-    "verify:backup": "node --env-file=.env infrastructure/scripts/verify-backup.mjs",
+    "verify:backup": "turbo build --filter=@erp/api --filter=@erp/worker && node --env-file=.env infrastructure/scripts/verify-backup.mjs",
     "dev": "node infrastructure/scripts/check-ports.mjs && pnpm db:generate && turbo build --filter=@erp/config --filter=@erp/validation --filter=@erp/database --filter=@erp/queue --filter=@erp/types && turbo dev --env-mode=loose --concurrency=12",
     "build": "pnpm db:generate && turbo build",
     "lint": "eslint .",

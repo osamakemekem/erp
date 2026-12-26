@@ -23,3 +23,5 @@ Check API readiness at `/api/v1/health/ready` and verify the worker can process 
 4. Record the final service and database identifiers, recovery point, recovery duration, unresolved transactions and reviewer signoff. Resume workers and traffic when the incident owner accepts the reconciliation.
 
 Repository CI and the local synthetic restore are available as evidence. Record the actual staged rollback and independent recovery separately before approving production readiness.
+
+To produce local recovery evidence, run `pnpm verify:backup` from the isolated verification checkout after applying the migrations and running the synthetic ledger and inventory fixtures. The command builds the API and worker, restores into a separate local database, and reports how many posted account totals, stock balances and stock valuations it compared. Run it after the synthetic writers finish so the source totals and backup represent the same state.
