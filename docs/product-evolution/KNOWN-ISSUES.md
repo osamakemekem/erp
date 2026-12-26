@@ -20,3 +20,5 @@ The legacy [known issues](../KNOWN_ISSUES.md) describe existing provider, accoun
 ## Runtime dependency follow-up, 2026-12-26
 
 pnpm audit --prod still reports a high advisory in deepmerge-ts 7.1.5 through Prisma configuration and a moderate advisory in cron-parser 4.9.0 through BullMQ. P01-005 owns compatibility-reviewed upgrades. The patched resolutions for Effect, semver, unzipper and uuid passed canonical CI run 51920673153.
+
+The runtime dependency follow-up above is resolved by commit 8c83b77. BullMQ 6.9.2 and Prisma-specific deepmerge-ts 8 passed canonical CI run 51921857196. The production audit reported zero advisories on 2026-12-26.
