@@ -9,29 +9,69 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        id: checkout
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
+        id: dependencies
       - name: Audit production dependencies
+        id: audit
         run: pnpm audit --prod --audit-level=moderate
       - run: cp .env.example .env
       - run: pnpm infra:up
       - run: pnpm db:migrate
+        id: migrations
       - name: Check the read-only retention inventory
+        id: retention
         run: pnpm retention:preview 2026-01-01T00:00:00.000Z
       - run: pnpm lint
+        id: lint
       - run: pnpm typecheck
+        id: typecheck
       - run: pnpm test
+        id: unit
       - run: pnpm build
+        id: build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
-      - name: Verify restricted runtime roles
-        run: |
-          pnpm test:restricted-api
-          pnpm test:restricted-ui
+        id: standard
+      - name: Verify restricted API roles
+        id: restricted_api
+        run: pnpm test:restricted-api
+      - name: Verify restricted browser workflows
+        id: restricted_ui
+        run: pnpm test:restricted-ui
       - name: Reconcile ledger and inventory after an isolated restore
+        id: restore
         run: pnpm verify:backup --require-control-balances
       - if: always()
+        id: teardown
         run: pnpm infra:down
+      - name: Record isolated release checks
+        id: evidence
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success' }}
+        env:
+          CHECK_DEPENDENCIES: ${{ steps.dependencies.outcome || 'skipped' }}
+          CHECK_PRODUCTION_AUDIT: ${{ steps.audit.outcome || 'skipped' }}
+          CHECK_MIGRATIONS: ${{ steps.migrations.outcome || 'skipped' }}
+          CHECK_RETENTION_PREVIEW: ${{ steps.retention.outcome || 'skipped' }}
+          CHECK_LINT: ${{ steps.lint.outcome || 'skipped' }}
+          CHECK_TYPECHECK: ${{ steps.typecheck.outcome || 'skipped' }}
+          CHECK_UNIT: ${{ steps.unit.outcome || 'skipped' }}
+          CHECK_BUILD: ${{ steps.build.outcome || 'skipped' }}
+          CHECK_STANDARD_INTEGRATION: ${{ steps.standard.outcome || 'skipped' }}
+          CHECK_RESTRICTED_API: ${{ steps.restricted_api.outcome || 'skipped' }}
+          CHECK_RESTRICTED_BROWSER: ${{ steps.restricted_ui.outcome || 'skipped' }}
+          CHECK_ISOLATED_RESTORE: ${{ steps.restore.outcome || 'skipped' }}
+          CHECK_TEARDOWN: ${{ steps.teardown.outcome || 'skipped' }}
+        run: node infrastructure/scripts/ci-release-evidence.mjs
+      - name: Upload isolated release checks
+        if: ${{ !cancelled() && steps.evidence.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-release-checks-${{ github.run_attempt }}
+          path: isolated-release-checks.json
+          if-no-files-found: error

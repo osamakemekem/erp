@@ -4,7 +4,7 @@ Use this procedure for the six OR ERP services. Record one release commit and th
 
 ## Before deployment
 
-1. Confirm that the exact release commit passed the repository build and both restricted suites. Record the CI run and the list of migrations between the running and candidate commits.
+1. Confirm that the exact release commit passed the repository build and both restricted suites. Download the run's `isolated-release-checks-<attempt>` artifact and record the CI run, attempt, commit and gate outcomes. Compare the artifact's checked-in migration directories with the running release and record the migrations between the two commits. For the target staging database, record applied migrations separately.
 2. Review compatibility in both directions. Record whether the old API and worker can read records written by the new release and operate against the database after the candidate migrations. Rehearse forward application and the chosen rollback path on a dedicated staging dataset.
 3. Record the latest recoverable snapshot and confirm the operator can access its archive and key through approved credentials. Record the approved recovery point and recovery time objectives, the independent restore target, and the procedure for preserving or replaying activity after the snapshot. [Backup and recovery](../api/BACKUP_RECOVERY.md)
 4. Record which integrations can send mail, capture payments, issue fiscal documents or post business records. Agree how to pause and resume these operations during recovery, and identify who reconciles any externally accepted events.
