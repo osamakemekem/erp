@@ -1,0 +1,214 @@
+import type { PlatformBillingInterval, PaymentProvider, PaymentProviderMode, Prisma, PrismaClient } from '@prisma/client';
+import { OrganizationError, organizationTransaction } from './organizations.js';
+import { PlatformPolicyError, platformTransaction } from './platform.js';
+import { openSecret, sealSecret } from './sealed-secrets.js';
+
+type Provider = { provider: PaymentProvider; mode: PaymentProviderMode };
+type Event = { eventId: string; providerOrder: string; providerTransaction: string | null; amount: number; currency: string;
+  state: 'paid' | 'pending' | 'failed' | 'expired' };
+type PriceData = { planId: string; code: string; currency: string; amountMinor: number; interval: PlatformBillingInterval;
+  trialDays: number; graceDays: number };
+const linkPurpose = 'erp.platform.billing.link.v1';
+const price = { id: true,code: true,planId: true,currency: true,amountMinor: true,interval: true,trialDays: true,graceDays: true,
+  active: true } satisfies Prisma.PlatformPlanPriceSelect;
+const checkout = { id: true,provider: true,mode: true,status: true,providerOrder: true,errorCode: true,createdAt: true,
+  checkoutLink: true } satisfies Prisma.PlatformBillingCheckoutSelect;
+const invoice = { id: true,number: true,status: true,amountMinor: true,currency: true,periodStart: true,periodEnd: true,
+  paidAt: true } satisfies Prisma.PlatformBillingInvoiceSelect;
+
+export function publicBillingPrices(database: PrismaClient) {
+  return database.$queryRaw<{ id: string; code: string; planName: string; planNameArabic: string | null; currency: string;
+    amountMinor: number; interval: string; trialDays: number; graceDays: number; companyLimit: number; branchLimit: number; memberLimit: number }[]>`
+    SELECT id,code,plan_name AS "planName",plan_name_arabic AS "planNameArabic",money AS currency,minor AS "amountMinor",
+      cadence AS interval,trial_days AS "trialDays",grace_days AS "graceDays",company_limit AS "companyLimit",
+      branch_limit AS "branchLimit",member_limit AS "memberLimit" FROM billing_price_catalog()`;
+}
+
+export function platformBillingAdmin(database: PrismaClient, actorId: string) {
+  return {
+    dashboard(page: number) {
+      return platformTransaction(database,async (tx) => {
+        const [prices,plans,subscriptions,count,events] = await Promise.all([
+          tx.platformPlanPrice.findMany({ select: price,orderBy: { code: 'asc' } }),
+          tx.platformPlan.findMany({ select: { id: true,code: true,name: true,active: true },orderBy: { code: 'asc' } }),
+          tx.platformSubscription.findMany({ select: { id: true,tenantId: true,tenantName: true,status: true,serviceUntil: true,
+            price: { select: price },invoices: { select: invoice,take: 3,orderBy: { createdAt: 'desc' } } },
+            orderBy: [{ createdAt: 'desc' },{ id: 'asc' }],skip: 25 * (page - 1),take: 25 }),
+          tx.platformSubscription.count(),
+          tx.platformBillingEvent.findMany({ orderBy: [{ createdAt: 'desc' },{ id: 'desc' }],take: 25 }),
+        ]);
+        return { prices,plans,subscriptions,count,events,page,pageSize: 25 };
+      });
+    },
+    addPrice(data: PriceData) {
+      return platformTransaction(database,async (tx) => {
+        if (!await tx.platformPlan.findFirst({ where: { id: data.planId,active: true },select: { id: true } })) {
+          throw new PlatformPolicyError('unavailable');
+        }
+        const created = await tx.platformPlanPrice.create({ data,select: price });
+        await tx.platformAudit.createMany({ data: { actorId,action: 'billing.price.created',subject: created.id,
+          metadata: { planId: data.planId,code: data.code,amountMinor: data.amountMinor,currency: data.currency,interval: data.interval } } });
+        return created;
+      });
+    },
+    publishPrice(id: string,active: boolean) {
+      return platformTransaction(database,async (tx) => {
+        const updated = await tx.platformPlanPrice.update({ where: { id },data: { active },select: price });
+        await tx.platformAudit.createMany({ data: { actorId,action: 'billing.price.published',subject: id,metadata: { active } } });
+        return updated;
+      });
+    },
+  };
+}
+
+export function platformBillingOwner(database: PrismaClient, actorId: string, secret: string) {
+  const run = <T>(operation: (tx: Prisma.TransactionClient) => Promise<T>) => organizationTransaction(database,actorId,operation);
+  return {
+    subscriptions() {
+      return run(async (tx) => tx.platformSubscription.findMany({ select: { id: true,tenantId: true,tenantName: true,status: true,
+        serviceUntil: true,graceUntil: true,cancelAtEnd: true,price: { select: price },nextPrice: { select: price } },
+        orderBy: [{ tenantName: 'asc' },{ id: 'asc' }] }));
+    },
+    enrollmentOrganizations() {
+      return run((tx) => tx.$queryRaw<{ id: string; name: string }[]>`SELECT * FROM billing_enrollment_organizations()`);
+    },
+    exportOrganizations() {
+      return run((tx) => tx.$queryRaw<{ id: string; name: string }[]>`SELECT * FROM billing_export_organizations()`);
+    },
+    exportOrganization(tenantId: string) {
+      return run(async (tx) => {
+        const [result] = await tx.$queryRaw<{ snapshot: Prisma.JsonValue }[]>`
+          SELECT billing_export_organization(${tenantId}::uuid) AS snapshot`;
+        if (!result?.snapshot) throw new OrganizationError('unavailable');
+        return result.snapshot;
+      });
+    },
+    invoices(tenantId: string, page: number) {
+      return run(async (tx) => {
+        const found = await tx.platformSubscription.findUnique({ where: { tenantId },select: { id: true } });
+        if (!found) throw new OrganizationError('unavailable');
+        const where = { tenantId,subscriptionId: found.id };
+        const [rows,total] = await Promise.all([
+          tx.platformBillingInvoice.findMany({ where, select: { ...invoice,checkouts: { select: checkout,
+            orderBy: [{ createdAt: 'desc' },{ id: 'asc' }],take: 5 } },orderBy: [{ createdAt: 'desc' },{ id: 'asc' }],
+            skip: 20 * (page - 1),take: 20 }),tx.platformBillingInvoice.count({ where }),
+        ]);
+        return { rows: rows.map(({ checkouts,...input }) => ({ ...input,checkouts: checkouts.map(({ checkoutLink,...attempt }) => ({
+          ...attempt,url: attempt.status === 'open' && checkoutLink ? openSecret(secret,linkPurpose,attempt.id,checkoutLink)?.toString('utf8') ?? null : null,
+        })) })),total,page,pageSize: 20 };
+      });
+    },
+    start(tenantId: string,priceId: string) {
+      return run(async (tx) => {
+        const [result] = await tx.$queryRaw<{ id: string | null }[]>`SELECT billing_start_subscription(${tenantId}::uuid,${priceId}::uuid) AS id`;
+        if (!result?.id) throw new OrganizationError('unavailable');
+        return { id: result.id };
+      });
+    },
+    manage(tenantId: string,action: 'cancel' | 'resume' | 'schedule',priceId: string | null) {
+      return run(async (tx) => {
+        const [result] = await tx.$queryRaw<{ id: string | null }[]>`
+          SELECT billing_manage_subscription(${tenantId}::uuid,${action},${priceId}::uuid) AS id`;
+        if (!result?.id) throw new OrganizationError('unavailable');
+        return { id: result.id };
+      });
+    },
+    prepare(tenantId: string) {
+      return run(async (tx) => {
+        const [result] = await tx.$queryRaw<{ id: string | null }[]>`SELECT billing_prepare_invoice(${tenantId}::uuid) AS id`;
+        if (!result?.id) throw new OrganizationError('unavailable');
+        return { id: result.id };
+      });
+    },
+    claim(tenantId: string,invoiceId: string,key: string,provider: Provider) {
+      return run(async (tx) => {
+        const [result] = await tx.$queryRaw<{ id: string; fresh: boolean; number: string; amount_minor: number; currency_code: string }[]>`
+          SELECT * FROM billing_claim_checkout(${tenantId}::uuid,${invoiceId}::uuid,${key}::uuid,
+            ${provider.provider}::"PaymentProvider",${provider.mode}::"PaymentProviderMode")`;
+        if (!result) throw new OrganizationError('unavailable');
+        return result;
+      });
+    },
+    checkout(tenantId: string,id: string) {
+      return run(async (tx) => {
+        const { checkoutLink,...result } = await tx.platformBillingCheckout.findFirstOrThrow({ where: { tenantId,id },select: checkout });
+        return { ...result,url: result.status === 'open' && checkoutLink ? openSecret(secret,linkPurpose,id,checkoutLink)?.toString('utf8') ?? null : null };
+      });
+    },
+  };
+}
+
+async function assumeBillingProvider(tx: Prisma.TransactionClient, tenantId: string) {
+  await tx.$executeRaw`SET LOCAL ROLE erp_platform_billing_provider`;
+  await tx.$queryRaw`SELECT set_config('erp.tenant_id',${tenantId},true)`;
+}
+
+export async function finishPlatformBillingCheckout(database: PrismaClient,secret: string,tenantId: string,id: string,
+  result: { providerOrder: string; url: string } | { error: string; definite: boolean }) {
+  return database.$transaction(async (tx) => {
+    await assumeBillingProvider(tx, tenantId);
+    return tx.platformBillingCheckout.updateMany({ where: { tenantId,id,status: 'creating' },data: 'error' in result ? {
+      status: result.definite ? 'failed' : 'review',errorCode: result.error,updatedAt: new Date(),
+    } : { status: 'open',providerOrder: result.providerOrder,checkoutLink: sealSecret(secret,linkPurpose,id,result.url),updatedAt: new Date() } });
+  });
+}
+
+export async function recordPlatformBillingEvent(database: PrismaClient,{ provider,mode }: Provider,notice: Event) {
+  return database.$transaction(async (tx) => {
+    const [attempt] = await tx.$queryRaw<{ id: string; tenantId: string }[]>`SELECT * FROM billing_provider_checkout_target(
+      ${provider}::"PaymentProvider",${mode}::"PaymentProviderMode",${notice.providerOrder})`;
+    if (!attempt) return { decision: 'unmatched' };
+    await assumeBillingProvider(tx, attempt.tenantId);
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${attempt.tenantId},9))::text`;
+    const [existing,row] = await Promise.all([
+      tx.platformBillingEvent.findUnique({ where: { provider_mode_providerEvent: { provider,mode,providerEvent: notice.eventId } } }),
+      tx.platformBillingCheckout.findUniqueOrThrow({ where: { id: attempt.id },select: { id: true,tenantId: true,status: true,
+        invoice: { select: { id: true,priceId: true,subscriptionId: true,amountMinor: true,currency: true,status: true,periodEnd: true,
+          price: { select: { planId: true,graceDays: true } } } } } }),
+    ]);
+    if (existing) {
+      if (existing.providerOrder !== notice.providerOrder || existing.providerTransaction !== notice.providerTransaction ||
+        existing.amountMinor !== notice.amount || existing.currency !== notice.currency || existing.providerState !== notice.state) {
+        throw new OrganizationError('conflict');
+      }
+      return { decision: existing.decision };
+    }
+    const bill = row.invoice;
+    const now = new Date();
+    let decision = 'ignored';
+    if (notice.amount !== bill.amountMinor || notice.currency !== bill.currency) decision = 'amountMismatch';
+    else if (notice.state === 'paid' && notice.providerTransaction && row.status !== 'paid') {
+      if (bill.status !== 'open') decision = 'duplicatePayment';
+      else if (mode === 'test') decision = 'testPayment';
+      else {
+        await tx.platformBillingInvoice.update({ where: { id: bill.id },select: { id: true },data: { status: 'paid',paidAt: now } });
+        const [eligible] = await tx.$queryRaw<{ allowed: boolean }[]>`SELECT billing_plan_eligible(${row.tenantId}::uuid,${bill.price.planId}::uuid) AS allowed`;
+        if (bill.periodEnd <= now) decision = 'outsidePeriod';
+        else if (!eligible?.allowed) decision = 'planIneligible';
+        else {
+          await tx.platformSubscription.update({ where: { id: bill.subscriptionId },select: { id: true },data: { priceId: bill.priceId,nextPriceId: null,
+            status: 'active',serviceUntil: bill.periodEnd,graceUntil: new Date(bill.periodEnd.getTime() + bill.price.graceDays * 86400000),updatedAt: now } });
+          await tx.orgTenant.update({ where: { id: row.tenantId },data: { planId: bill.price.planId },select: { id: true } });
+          decision = 'activated';
+        }
+      }
+      await tx.platformBillingCheckout.update({ where: { id: row.id },select: { id: true },data: { status: 'paid',providerTransaction: notice.providerTransaction,
+        checkoutLink: null, updatedAt: now } });
+    } else if (row.status === 'open' && (notice.state === 'expired' || notice.state === 'failed')) {
+      await tx.platformBillingCheckout.update({ where: { id: row.id },select: { id: true },data: { status: notice.state,checkoutLink: null,updatedAt: now } });
+      decision = 'matched';
+    }
+    await tx.platformBillingEvent.create({ data: { provider,mode,tenantId: row.tenantId,providerEvent: notice.eventId,
+      providerOrder: notice.providerOrder,providerTransaction: notice.providerTransaction,amountMinor: notice.amount,currency: notice.currency,
+      providerState: notice.state,decision } });
+    return { decision };
+  });
+}
+
+export async function runPlatformBillingCycle(database: PrismaClient) {
+  const due = await database.$queryRaw<{ tenantId: string }[]>`SELECT * FROM billing_due_cycles()`;
+  for (const { tenantId } of due) {
+    await database.$queryRaw`SELECT billing_advance_due_cycle(${tenantId}::uuid)::text`;
+  }
+  return due.length;
+}

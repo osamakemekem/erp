@@ -1,0 +1,74 @@
+import { expect, test } from '@playwright/test';
+import { database, loginPage, verifiedFixture } from './auth-fixtures';
+
+test.afterAll(async () => database.$disconnect());
+
+test('workspace creates an organization, changes company and manages its branches', async ({ page, request }) => {
+  await loginPage(page, 'company', await verifiedFixture(request, 'company'));
+  await page.getByRole('button', { name: 'تبديل اللغة' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  const onboarding = page.locator('form#onboarding');
+  await onboarding.getByLabel('Organization name').fill('Regional distribution');
+  await onboarding.getByLabel('Company name').fill('Northern Trading');
+  const companyCode = onboarding.getByLabel('Company code');
+  await companyCode.fill('NORTH/INVALID');
+  expect(await companyCode.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(true);
+  await companyCode.fill('NORTH_1-A');
+  expect(await companyCode.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(true);
+  await onboarding.getByLabel('Company code').fill('NORTH');
+  await onboarding.getByLabel('Branch name').fill('Main branch');
+  await onboarding.getByRole('button', { name: 'Create organization' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Companies', exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Company', exact: true }).locator('option:checked')).toHaveText('Northern Trading');
+  await expect(page.getByRole('combobox', { name: 'Branch', exact: true }).locator('option:checked')).toHaveText('Main branch');
+  await page.getByText('Add company', { exact: true }).click();
+  const secondCompany = page.locator('#companies form');
+  await secondCompany.getByLabel('Company name').fill('Southern Trading');
+  await secondCompany.getByLabel('Company code').fill('SOUTH');
+  await secondCompany.getByRole('button', { name: 'Create company' }).click();
+  await page.getByRole('button', { name: 'Southern Trading' }).click();
+  await expect(page.getByRole('combobox', { name: 'Company', exact: true }).locator('option:checked')).toHaveText('Southern Trading');
+
+  await page.getByRole('button', { name: 'Search navigation' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox').fill('Branches');
+  await dialog.getByRole('link', { name: 'Branches', exact: true }).click();
+  await expect(page.getByText('This company has no branches.')).toBeVisible();
+  const branch = page.locator('#branches form');
+  await branch.getByLabel('Branch name').fill('South depot');
+  const branchCode = branch.getByLabel('Branch code');
+  await branchCode.fill('DEPOT/INVALID');
+  expect(await branchCode.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(true);
+  await branchCode.fill('DEPOT_1-A');
+  expect(await branchCode.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(true);
+  await branch.getByLabel('Branch code').fill('DEPOT');
+  await branch.getByRole('button', { name: 'Create branch' }).click();
+  await expect(page.getByRole('cell', { name: 'South depot', exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: 'South depot' });
+
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Branch', exact: true }).locator('option:checked')).toHaveText('South depot');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export company data' }).click();
+  expect((await download).suggestedFilename()).toBe('organization-SOUTH.json');
+  await page.getByRole('button', { name: 'Search navigation' }).click();
+  await dialog.getByRole('searchbox').fill('Inventory');
+  await expect(dialog.getByRole('link', { name: 'Inventory', exact: true })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.setViewportSize({ width: 375, height: 780 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.getByRole('button', { name: 'Switch language' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('combobox', { name: 'الفرع', exact: true }).locator('option:checked')).toHaveText('South depot');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.keyboard.press('Control+k');
+  await dialog.getByRole('searchbox').fill('المخزون');
+  await expect(dialog.getByRole('link', { name: 'المخزون', exact: true })).toHaveCount(1);
+  await dialog.getByRole('link', { name: 'المخزون', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page).toHaveURL(/#inventory$/);
+});

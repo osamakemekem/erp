@@ -1,0 +1,13 @@
+# ERP operating instructions
+
+Read docs/PROJECT_OVERVIEW.md, docs/ARCHITECTURE.md, docs/ROADMAP.md and the relevant business rules before editing. Work only on the requested phase. Keep ERP resources isolated from other projects. Preserve tenant boundaries and the integrity of posted financial and inventory records. Use reviewed non-destructive migrations and never log secrets or adopt insecure shortcuts. Verify real behavior, update relevant docs, and distinguish implemented, tested, blocked and planned work. Do not commit, deploy or run destructive operations without authorization.
+
+For the product evolution program, begin with docs/product-evolution/SESSION-HANDOFF.md, PROGRESS.md and the active task linked from MASTER-ROADMAP.md. Scope inspection and verification to the task and its dependencies. Treat audit-reports/ as historical evidence. Record test commands, failures and decisions after each checkpoint, update task status and handoff before ending the session, and keep the legacy phase identifiers intact. Prefix shell commands with `trs`.
+
+## Continuous product evolution
+
+Use the existing master roadmap as the source of truth for all 14 phases. Resume the highest-priority incomplete task whose next step is unblocked. Inspect its implementation, make the smallest complete change, test it, fix regressions, record evidence and immediately take the next dependency-ready task. Split large tasks with stable suffixes such as P01-003.01. Record external blockers with the exact missing input and proceed with independent work. Routine implementation and phase transitions require no confirmation.
+
+Run phase acceptance and quality gates before marking a phase verified. Update the master roadmap, phase register, module status, progress and handoff at checkpoints. Keep counts by status separate from engineering effort. Require actual evidence for VERIFIED and distinguish local, hosted and commercial acceptance. Use a local Git checkpoint for a verified group when Git is available and checkpointing is authorized. Preserve unrelated changes. Production access, remote pushes, deploys, paid commitments and irreversible operations retain their authorization requirements.
+
+Use targeted source reads and focused tests, then broader regression checks at phase boundaries. Diagnose failures before retrying and preserve security and correctness checks. Before compaction or interruption, leave the exact next action, evidence, decisions and blockers in SESSION-HANDOFF.md. Resume from these records. Stop only at complete acceptance, an unavoidable limit, a required decision or authorization, a blocker that leaves no independent work, or a user request to stop.

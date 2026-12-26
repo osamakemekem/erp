@@ -1,0 +1,4328 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuthRealm {
+  company
+  platform
+}
+
+enum AuthChallengeKind {
+  verify
+  reset
+}
+
+enum PlatformKeyPurpose {
+  enroll
+  sign_in
+  recover
+}
+
+model AuthIdentity {
+  platformBootstrap PlatformBootstrapGrant?
+  platformKeysEnabledAt DateTime? @db.Timestamptz(3)
+  platformKeys PlatformSecurityKey[]
+  platformKeyChallenges PlatformKeyChallenge[]
+  platformRecoveryCodes PlatformRecoveryCode[]
+  platformRecoveries PlatformRecovery[]
+  platformRecoveryApprovals PlatformRecoveryApproval[]
+  publicRegistration Boolean @default(false)
+  productionInspections ProductionInspection[]
+  productionEvents ProductionEvent[]
+  projectTimeSubmitted ProjectTimesheet[] @relation("ProjectTimeSubmitted")
+  projectTimeDecided ProjectTimesheet[] @relation("ProjectTimeDecided")
+  hrAttendanceDevices HrAttendanceDevice[]
+  hrLeaveDecisions HrLeave[]
+  hrCreatedRuns HrPayrollRun[] @relation("HrPayrollCreated")
+  hrApprovedRuns HrPayrollRun[] @relation("HrPayrollApproved")
+  fixedAssetEvents FixedAssetEvent[]
+  commerceConnections CommerceConnection[]
+  id           String          @id @default(uuid()) @db.Uuid
+  realm        AuthRealm
+  email        String
+  passwordHash String
+  verifiedAt   DateTime?       @db.Timestamptz(3)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  sessions     AuthSession[]
+  challenges   AuthChallenge[]
+  foundedTenants OrgTenant[]
+  memberships    OrgMembership[]
+  workspace      OrgSelection?
+  organizationAudit OrgAccessAudit[]
+  platformAudit PlatformAudit[]
+  supportCases PlatformSupportCase[]
+  onboardingCheckpointUpdates OrgOnboardingCheckpoint[]
+  ledgerPosts LedgerEntry[]
+  stockPosts StockDocument[] @relation("PostedStock")
+  openingStockImports StockDocument[] @relation("ImportedOpeningStock")
+  tradeOpeningImports TreasuryOpeningBatch[] @relation("TradeOpeningImporter")
+  tradeOpeningPosts TreasuryOpeningBatch[] @relation("TradeOpeningPoster")
+  stockCounts StockCount[]
+  stockLowAlertReceipts StockLowAlertReceipt[]
+  openedPosShifts PosShift[] @relation("PosShiftOpener")
+  closedPosShifts PosShift[] @relation("PosShiftCloser")
+  posReceipts PosReceipt[]
+  crmAssignedLeads CrmLead[] @relation("CrmLeadAssignment")
+  crmAssignedOpportunities CrmOpportunity[] @relation("CrmOpportunityAssignment")
+  crmAssignedActivities CrmActivity[] @relation("CrmActivityAssignment")
+  crmCreatedActivities CrmActivity[] @relation("CrmActivityCreator")
+  crmCompletedActivities CrmActivity[] @relation("CrmActivityCompleter")
+  crmEvents CrmEvent[]
+  crmQuoteConversions CrmQuoteConversion[]
+  representativeProfiles RepresentativeProfile[]
+  representativeOperations RepresentativeOperation[]
+  purchaseRequests PurchaseRequest[] @relation("PurchaseRequester")
+  purchaseRequestDecisions PurchaseRequest[] @relation("PurchaseRequestApprover")
+  purchaseOrders PurchaseOrder[] @relation("PurchaseOrderCreator")
+  purchaseOrderDecisions PurchaseOrder[] @relation("PurchaseOrderApprover")
+  purchaseReceipts PurchaseReceipt[] @relation("PurchaseReceiver")
+  vendorBills VendorBill[] @relation("PurchaseBiller")
+  purchaseReturns PurchaseReturn[] @relation("PurchaseReturnAuthor")
+
+  @@unique([realm, email])
+}
+
+model PlatformBootstrapGrant {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email         String        @db.VarChar(254)
+  caseReference String        @db.VarChar(64)
+  tokenHash     String        @unique @db.Char(64)
+  authorizedBy  String
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime      @db.Timestamptz(3)
+  consumedAt    DateTime?     @db.Timestamptz(3)
+  provisionedBy String?
+  identityId    String?       @unique @db.Uuid
+  identity      AuthIdentity? @relation(fields: [identityId], references: [id], onDelete: Restrict)
+}
+
+model AuthSession {
+  id          String        @id @default(uuid()) @db.Uuid
+  identityId  String        @db.Uuid
+  identity    AuthIdentity  @relation(fields: [identityId], references: [id], onDelete: Restrict)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime      @db.Timestamptz(3)
+  revokedAt   DateTime?     @db.Timestamptz(3)
+  platformKeyAuthenticatedAt DateTime? @db.Timestamptz(3)
+  refreshes   AuthRefresh[]
+  platformKeyChallenges PlatformKeyChallenge[]
+
+  @@index([identityId, revokedAt])
+  @@index([expiresAt])
+}
+
+model PlatformSecurityKey {
+  id String @id
+  identityId String @db.Uuid
+  identity AuthIdentity @relation(fields: [identityId], references: [id], onDelete: Restrict)
+  publicKey Bytes
+  counter BigInt
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  recoveryId String? @db.Uuid
+  recovery PlatformRecovery? @relation(fields: [recoveryId], references: [id], onDelete: Restrict)
+
+  @@index([identityId])
+  @@index([recoveryId])
+}
+
+model PlatformKeyChallenge {
+  hash String @id
+  identityId String @db.Uuid
+  identity AuthIdentity @relation(fields: [identityId], references: [id], onDelete: Restrict)
+  sessionId String? @db.Uuid
+  session AuthSession? @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  recoveryId String? @db.Uuid
+  recovery PlatformRecovery? @relation(fields: [recoveryId], references: [id], onDelete: Restrict)
+  purpose PlatformKeyPurpose
+  challenge String
+  passwordTag String
+  expiresAt DateTime @db.Timestamptz(3)
+  usedAt DateTime? @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@index([identityId])
+  @@index([sessionId])
+  @@index([recoveryId])
+}
+
+model PlatformRecoveryCode {
+  hash String @id
+  identityId String @db.Uuid
+  identity AuthIdentity @relation(fields: [identityId], references: [id], onDelete: Restrict)
+  usedAt DateTime? @db.Timestamptz(3)
+
+  @@index([identityId])
+}
+
+model PlatformRecovery {
+  id String @id @default(uuid()) @db.Uuid
+  identityId String @db.Uuid
+  identity AuthIdentity @relation(fields: [identityId], references: [id], onDelete: Restrict)
+  ticketHash String @unique
+  passwordTag String
+  expiresAt DateTime @db.Timestamptz(3)
+  approvedAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  approvals PlatformRecoveryApproval[]
+  candidateKeys PlatformSecurityKey[]
+  challenges PlatformKeyChallenge[]
+
+  @@index([identityId, expiresAt])
+}
+
+model PlatformRecoveryApproval {
+  recoveryId String @db.Uuid
+  recovery PlatformRecovery @relation(fields: [recoveryId], references: [id], onDelete: Restrict)
+  approverId String @db.Uuid
+  approver AuthIdentity @relation(fields: [approverId], references: [id], onDelete: Restrict)
+  caseReference String @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([recoveryId, approverId])
+  @@index([approverId])
+}
+
+model AuthRefresh {
+  hash        String      @id
+  sessionId   String      @db.Uuid
+  session     AuthSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  usedAt      DateTime?   @db.Timestamptz(3)
+
+  @@index([sessionId])
+}
+
+model AuthChallenge {
+  hash        String            @id
+  identityId  String            @db.Uuid
+  identity    AuthIdentity      @relation(fields: [identityId], references: [id], onDelete: Restrict)
+  kind        AuthChallengeKind
+  expiresAt   DateTime          @db.Timestamptz(3)
+  usedAt      DateTime?         @db.Timestamptz(3)
+  capture    AuthMailCapture?
+
+  @@index([identityId, kind, usedAt])
+  @@index([expiresAt])
+}
+
+model AuthMailCapture {
+  challengeHash String        @id
+  challenge     AuthChallenge @relation(fields: [challengeHash], references: [hash], onDelete: Restrict)
+  envelope      String
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  delivery      AuthMailDelivery?
+}
+
+enum AuthMailDeliveryStatus {
+  pending
+  accepted
+  failed
+  cancelled
+}
+
+model AuthMailDelivery {
+  id            String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  challengeHash String?                @unique
+  capture       AuthMailCapture?       @relation(fields: [challengeHash], references: [challengeHash], onDelete: Restrict)
+  invitationId  String?                @unique @db.Uuid
+  invitation    OrgInvitation?         @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  status        AuthMailDeliveryStatus @default(pending)
+  attempts      Int                    @default(0)
+  firstClaimedAt DateTime?             @db.Timestamptz(3)
+  nextAttemptAt DateTime               @default(now()) @db.Timestamptz(3)
+  leaseToken    String?                @db.Uuid
+  leaseUntil    DateTime?              @db.Timestamptz(3)
+  updatedAt     DateTime               @default(now()) @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt, id])
+}
+
+enum ProductionBomStatus {
+  draft
+  active
+  retired
+}
+
+enum ProductionBomLineKind {
+  material
+  byproduct
+}
+
+enum ProductionOrderStatus {
+  planned
+  released
+  completed
+  cancelled
+}
+
+enum ProductionEventKind {
+  reserve
+  consume
+  waste
+  work
+  output
+  close
+  cancel
+}
+
+model ProductionProfile {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  materialLocationId String @db.Uuid
+  materialLocation StockLocation @relation("ProductionMaterialLocation", fields: [tenantId, companyId, materialLocationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  outputLocationId String @db.Uuid
+  outputLocation StockLocation @relation("ProductionOutputLocation", fields: [tenantId, companyId, outputLocationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  wipAccountId String @db.Uuid
+  wipAccount LedgerAccount @relation("ProductionWip", fields: [tenantId, companyId, wipAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  laborAccountId String @db.Uuid
+  laborAccount LedgerAccount @relation("ProductionLabor", fields: [tenantId, companyId, laborAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  overheadAccountId String @db.Uuid
+  overheadAccount LedgerAccount @relation("ProductionOverhead", fields: [tenantId, companyId, overheadAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  scrapAccountId String @db.Uuid
+  scrapAccount LedgerAccount @relation("ProductionScrap", fields: [tenantId, companyId, scrapAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  journalId String @db.Uuid
+  journal LedgerJournal @relation(fields: [tenantId, companyId, journalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  orders ProductionOrder[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, branchId])
+}
+
+model ProductionWorkCenter {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  parallelSlots Int @default(1)
+  hourlyLabor Decimal @db.Decimal(19, 4)
+  hourlyOverhead Decimal @db.Decimal(19, 4)
+  active Boolean @default(true)
+  routing ProductionRoutingStep[]
+  steps ProductionStep[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, branchId])
+}
+
+model ProductionBom {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  version Int
+  batchQuantity Decimal @db.Decimal(21, 6)
+  status ProductionBomStatus @default(draft)
+  lines ProductionBomLine[]
+  routing ProductionRoutingStep[]
+  orders ProductionOrder[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, branchId, productId, version])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, branchId, status])
+}
+
+model ProductionBomLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  bomId String @db.Uuid
+  bom ProductionBom @relation(fields: [tenantId, companyId, bomId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  kind ProductionBomLineKind
+  quantity Decimal @db.Decimal(21, 6)
+  allocationPercent Decimal @default(0) @db.Decimal(7, 4)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, bomId, productId])
+}
+
+model ProductionRoutingStep {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  bomId String @db.Uuid
+  bom ProductionBom @relation(fields: [tenantId, companyId, bomId], references: [tenantId, companyId, id], onDelete: Restrict)
+  centerId String @db.Uuid
+  center ProductionWorkCenter @relation(fields: [tenantId, companyId, centerId], references: [tenantId, companyId, id], onDelete: Restrict)
+  sequence Int
+  name String @db.VarChar(120)
+  minutesPerBatch Int
+  setupMinutes Int @default(0)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, bomId, sequence])
+  @@index([tenantId, companyId, centerId])
+}
+
+model ProductionOrder {
+  reservations ProductionReservation[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  bomId String @db.Uuid
+  bom ProductionBom @relation(fields: [tenantId, companyId, bomId], references: [tenantId, companyId, id], onDelete: Restrict)
+  profileId String @db.Uuid
+  profile ProductionProfile @relation(fields: [tenantId, companyId, profileId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  status ProductionOrderStatus @default(planned)
+  target Decimal @db.Decimal(21, 6)
+  produced Decimal @default(0) @db.Decimal(21, 6)
+  wip Decimal @default(0) @db.Decimal(20, 4)
+  scheduledStart DateTime @db.Timestamptz(3)
+  scheduledEnd DateTime @db.Timestamptz(3)
+  releasedAt DateTime? @db.Timestamptz(3)
+  closedAt DateTime? @db.Timestamptz(3)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  materials ProductionMaterial[]
+  steps ProductionStep[]
+  inspections ProductionInspection[]
+  events ProductionEvent[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, profileId, status])
+}
+
+model ProductionMaterial {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  orderId String @db.Uuid
+  order ProductionOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  required Decimal @db.Decimal(21, 6)
+  used Decimal @default(0) @db.Decimal(21, 6)
+  wasted Decimal @default(0) @db.Decimal(21, 6)
+  reservations ProductionReservation[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, orderId, productId])
+  @@unique([tenantId, companyId, orderId, id])
+}
+
+model ProductionReservation {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  orderId String @db.Uuid
+  order ProductionOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  materialId String @db.Uuid
+  material ProductionMaterial @relation(fields: [tenantId, companyId, orderId, materialId], references: [tenantId, companyId, orderId, id], onDelete: Restrict)
+  inventoryReservationId String @db.Uuid
+  inventoryReservation StockReservation @relation(fields: [tenantId, companyId, inventoryReservationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  eventId String @db.Uuid
+  event ProductionEvent @relation(fields: [tenantId, companyId, orderId, eventId], references: [tenantId, companyId, orderId, id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, inventoryReservationId])
+  @@index([tenantId, companyId, orderId, materialId])
+}
+
+model ProductionStep {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  orderId String @db.Uuid
+  order ProductionOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  centerId String @db.Uuid
+  center ProductionWorkCenter @relation(fields: [tenantId, companyId, centerId], references: [tenantId, companyId, id], onDelete: Restrict)
+  sequence Int
+  name String @db.VarChar(120)
+  scheduledStart DateTime @db.Timestamptz(3)
+  scheduledEnd DateTime @db.Timestamptz(3)
+  hourlyLabor Decimal @db.Decimal(19, 4)
+  hourlyOverhead Decimal @db.Decimal(19, 4)
+  loggedMinutes Int @default(0)
+  events ProductionEvent[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, orderId, sequence])
+  @@unique([tenantId, companyId, orderId, id])
+  @@index([tenantId, companyId, centerId, scheduledStart, scheduledEnd])
+}
+
+model ProductionInspection {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  orderId String @db.Uuid
+  order ProductionOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  date DateTime @db.Date
+  reference String @db.VarChar(80)
+  checkName String @db.VarChar(120)
+  quantity Decimal @db.Decimal(21, 6)
+  passed Boolean
+  notes String? @db.VarChar(500)
+  inspectorId String @db.Uuid
+  inspector AuthIdentity @relation(fields: [inspectorId], references: [id], onDelete: Restrict)
+  event ProductionEvent?
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, orderId, id])
+  @@index([tenantId, companyId, orderId, date])
+}
+
+model ProductionEvent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  orderId String @db.Uuid
+  order ProductionOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  kind ProductionEventKind
+  date DateTime @db.Date
+  reference String @db.VarChar(80)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  wipChange Decimal @default(0) @db.Decimal(20, 4)
+  detail Json
+  stepId String? @db.Uuid
+  step ProductionStep? @relation(fields: [tenantId, companyId, orderId, stepId], references: [tenantId, companyId, orderId, id], onDelete: Restrict)
+  inspectionId String? @db.Uuid
+  inspection ProductionInspection? @relation(fields: [tenantId, companyId, orderId, inspectionId], references: [tenantId, companyId, orderId, id], onDelete: Restrict)
+  stockDocumentId String? @db.Uuid
+  stockDocument StockDocument? @relation(fields: [tenantId, companyId, stockDocumentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  ledgerEntryId String? @db.Uuid
+  ledgerEntry LedgerEntry? @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reservations ProductionReservation[]
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  postingXid String? @db.Text
+  postedAt DateTime? @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, orderId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, stockDocumentId])
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@unique([tenantId, companyId, orderId, inspectionId])
+  @@index([tenantId, companyId, orderId, date])
+}
+
+enum ProjectStatus {
+  active
+  onHold
+  completed
+}
+
+enum ProjectResourceKind {
+  employee
+  contractor
+  equipment
+}
+
+enum ProjectTimeStatus {
+  submitted
+  approved
+  rejected
+}
+
+enum ProjectFinanceKind {
+  revenue
+  expense
+}
+
+model Project {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  costCenterId String @db.Uuid
+  costCenter LedgerCostCenter @relation(fields: [tenantId, companyId, costCenterId], references: [tenantId, companyId, id], onDelete: Restrict)
+  customerId String? @db.Uuid
+  customer TradeContact? @relation(fields: [tenantId, companyId, customerId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(160)
+  description String? @db.VarChar(1000)
+  status ProjectStatus @default(active)
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  resources ProjectResource[]
+  tasks ProjectTask[]
+  dependencies ProjectDependency[]
+  timesheets ProjectTimesheet[]
+  finance ProjectFinance[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, costCenterId])
+  @@index([tenantId, companyId, branchId])
+  @@index([tenantId, companyId, customerId])
+}
+
+model ProjectResource {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields: [tenantId, companyId, projectId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(160)
+  kind ProjectResourceKind
+  role String @db.VarChar(120)
+  employeeId String? @db.Uuid
+  employee HrEmployee? @relation(fields: [tenantId, companyId, employeeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  hourlyCost Decimal @db.Decimal(19, 4)
+  active Boolean @default(true)
+  assignments ProjectTask[]
+  timesheets ProjectTimesheet[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, projectId, id])
+  @@unique([tenantId, companyId, projectId, code])
+  @@index([tenantId, companyId, employeeId])
+}
+
+model ProjectTask {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields: [tenantId, companyId, projectId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(160)
+  resourceId String? @db.Uuid
+  resource ProjectResource? @relation(fields: [tenantId, companyId, projectId, resourceId], references: [tenantId, companyId, projectId, id], onDelete: Restrict)
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  estimateMinutes Int
+  milestone Boolean @default(false)
+  progress Int @default(0)
+  notes String? @db.VarChar(1000)
+  predecessors ProjectDependency[] @relation("ProjectTaskPredecessors")
+  successors ProjectDependency[] @relation("ProjectTaskSuccessors")
+  timesheets ProjectTimesheet[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, projectId, id])
+  @@unique([tenantId, companyId, projectId, code])
+  @@index([tenantId, companyId, projectId, resourceId])
+}
+
+model ProjectDependency {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields: [tenantId, companyId, projectId], references: [tenantId, companyId, id], onDelete: Restrict)
+  fromId String @db.Uuid
+  predecessor ProjectTask @relation("ProjectTaskSuccessors", fields: [tenantId, companyId, projectId, fromId], references: [tenantId, companyId, projectId, id], onDelete: Restrict)
+  toId String @db.Uuid
+  successor ProjectTask @relation("ProjectTaskPredecessors", fields: [tenantId, companyId, projectId, toId], references: [tenantId, companyId, projectId, id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, projectId, fromId, toId])
+  @@index([tenantId, companyId, projectId, toId])
+}
+
+model ProjectTimesheet {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields: [tenantId, companyId, projectId], references: [tenantId, companyId, id], onDelete: Restrict)
+  resourceId String @db.Uuid
+  resource ProjectResource @relation(fields: [tenantId, companyId, projectId, resourceId], references: [tenantId, companyId, projectId, id], onDelete: Restrict)
+  taskId String @db.Uuid
+  task ProjectTask @relation(fields: [tenantId, companyId, projectId, taskId], references: [tenantId, companyId, projectId, id], onDelete: Restrict)
+  date DateTime @db.Date
+  minutes Int
+  hourlyCost Decimal @db.Decimal(19, 4)
+  cost Decimal @db.Decimal(20, 4)
+  notes String @db.VarChar(500)
+  status ProjectTimeStatus @default(submitted)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation("ProjectTimeSubmitted", fields: [actorId], references: [id], onDelete: Restrict)
+  decidedById String? @db.Uuid
+  decidedBy AuthIdentity? @relation("ProjectTimeDecided", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt DateTime? @db.Timestamptz(3)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, projectId, date])
+  @@index([tenantId, companyId, projectId, resourceId, date])
+}
+
+model ProjectFinance {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields: [tenantId, companyId, projectId], references: [tenantId, companyId, id], onDelete: Restrict)
+  kind ProjectFinanceKind
+  date DateTime @db.Date
+  reference String @db.VarChar(80)
+  amount Decimal @db.Decimal(20, 4)
+  accountId String @db.Uuid
+  account LedgerAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  ledgerEntryId String @db.Uuid
+  ledgerEntry LedgerEntry @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  settlementId String? @db.Uuid
+  settlement TreasurySettlement? @relation(fields: [tenantId, companyId, settlementId], references: [tenantId, companyId, id], onDelete: Restrict)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@unique([tenantId, companyId, settlementId])
+  @@index([tenantId, companyId, projectId, date])
+}
+
+enum FixedAssetStatus {
+  acquired
+  inService
+  disposed
+}
+
+enum FixedAssetEventKind {
+  acquisition
+  capitalization
+  depreciation
+  transfer
+  maintenance
+  disposal
+  sale
+  revaluation
+}
+
+model FixedAssetCategory {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  journalId String @db.Uuid
+  journal LedgerJournal @relation(fields: [tenantId, companyId, journalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  assetAccountId String @db.Uuid
+  assetAccount LedgerAccount @relation("FixedAssetCost", fields: [tenantId, companyId, assetAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  accumulatedAccountId String @db.Uuid
+  accumulatedAccount LedgerAccount @relation("FixedAssetAccumulated", fields: [tenantId, companyId, accumulatedAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  expenseAccountId String @db.Uuid
+  expenseAccount LedgerAccount @relation("FixedAssetExpense", fields: [tenantId, companyId, expenseAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  resultAccountId String @db.Uuid
+  resultAccount LedgerAccount @relation("FixedAssetDisposalResult", fields: [tenantId, companyId, resultAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reserveAccountId String? @db.Uuid
+  reserveAccount LedgerAccount? @relation("FixedAssetReserve", fields: [tenantId, companyId, reserveAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  revaluationAccountId String? @db.Uuid
+  revaluationAccount LedgerAccount? @relation("FixedAssetRevaluationResult", fields: [tenantId, companyId, revaluationAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  assets FixedAsset[]
+  revaluations FixedAssetRevaluation[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model FixedAssetLocation {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  assets FixedAsset[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, branchId])
+}
+
+model FixedAsset {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  categoryId String @db.Uuid
+  category FixedAssetCategory @relation(fields: [tenantId, companyId, categoryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location FixedAssetLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(160)
+  serial String? @db.VarChar(96)
+  status FixedAssetStatus @default(acquired)
+  acquisitionDate DateTime @db.Date
+  acquisitionCost Decimal @db.Decimal(20, 4)
+  residual Decimal @db.Decimal(20, 4)
+  usefulMonths Int
+  inServiceOn DateTime? @db.Date
+  serviceEndsOn DateTime? @db.Date
+  depreciationStart DateTime? @db.Date
+  depreciationBasis Decimal @default(0) @db.Decimal(20, 4)
+  depreciatedThrough DateTime? @db.Date
+  gross Decimal @default(0) @db.Decimal(20, 4)
+  accumulated Decimal @default(0) @db.Decimal(20, 4)
+  revaluationReserve Decimal @default(0) @db.Decimal(20, 4)
+  revaluationLoss Decimal @default(0) @db.Decimal(20, 4)
+  disposedOn DateTime? @db.Date
+  events FixedAssetEvent[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, categoryId, status])
+  @@index([tenantId, companyId, locationId])
+}
+
+model FixedAssetEvent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  assetId String @db.Uuid
+  asset FixedAsset @relation(fields: [tenantId, companyId, assetId], references: [tenantId, companyId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  batchId String? @db.Uuid
+  batch FixedAssetRevaluation? @relation(fields: [tenantId, companyId, batchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  ledgerEntryId String? @db.Uuid
+  ledgerEntry LedgerEntry? @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  kind FixedAssetEventKind
+  date DateTime @db.Date
+  reference String @db.VarChar(96)
+  amount Decimal @db.Decimal(20, 4)
+  detail Json
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@index([tenantId, companyId, assetId, date])
+  @@index([tenantId, companyId, batchId])
+}
+
+model FixedAssetRevaluation {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  categoryId String @db.Uuid
+  category FixedAssetCategory @relation(fields: [tenantId, companyId, categoryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  date DateTime @db.Date
+  reference String @db.VarChar(96)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  events FixedAssetEvent[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+}
+
+enum HrAttendanceStatus {
+  present
+  absent
+  excused
+}
+
+enum HrLeaveStatus {
+  requested
+  approved
+  rejected
+  cancelled
+}
+
+enum HrPayComponentKind {
+  earning
+  deduction
+}
+
+enum HrPayComponentFormula {
+  fixed
+  percentage
+}
+
+enum HrLoanKind {
+  loan
+  advance
+}
+
+enum HrPayrollStatus {
+  draft
+  calculated
+  approved
+  posted
+  paid
+}
+
+model HrDepartment {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  positions HrPosition[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model HrPosition {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  departmentId String @db.Uuid
+  department HrDepartment @relation(fields: [tenantId, companyId, departmentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  employees HrEmployee[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, departmentId])
+}
+
+model HrShift {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  startMinute Int
+  durationMinutes Int
+  unpaidBreakMinutes Int @default(0)
+  weekdays Int[]
+  contracts HrContract[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model HrEmployee {
+  projectResources ProjectResource[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  positionId String @db.Uuid
+  position HrPosition @relation(fields: [tenantId, companyId, positionId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(160)
+  email String? @db.VarChar(254)
+  phone String? @db.VarChar(32)
+  hiredOn DateTime @db.Date
+  endedOn DateTime? @db.Date
+  contracts HrContract[]
+  documents HrEmployeeDocument[]
+  attendance HrAttendanceDay[]
+  leaves HrLeave[]
+  loans HrLoan[]
+  payslips HrPayslip[]
+  creation HrEmployeeCreation?
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, branchId])
+  @@index([tenantId, companyId, positionId])
+}
+
+model HrEmployeeCreation {
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  employeeId String @db.Uuid
+  employee HrEmployee @relation(fields: [tenantId, companyId, employeeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([tenantId, companyId, employeeId])
+}
+
+model HrEmployeeDocument {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  employeeId String @db.Uuid
+  employee HrEmployee @relation(fields: [tenantId, companyId, employeeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  category String @db.VarChar(40)
+  name String @db.VarChar(120)
+  mimeType String @db.VarChar(40)
+  content String @db.Text
+  expiresOn DateTime? @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@index([tenantId, companyId, employeeId])
+}
+
+model HrPayStructure {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  components HrPayComponent[]
+  contracts HrContract[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model HrPayComponent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  structureId String @db.Uuid
+  structure HrPayStructure @relation(fields: [tenantId, companyId, structureId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  kind HrPayComponentKind
+  formula HrPayComponentFormula
+  value Decimal @db.Decimal(19, 4)
+  accountId String? @db.Uuid
+  account LedgerAccount? @relation("HrDeductionAccount", fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, structureId, code])
+}
+
+model HrContract {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  employeeId String @db.Uuid
+  employee HrEmployee @relation(fields: [tenantId, companyId, employeeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  structureId String @db.Uuid
+  structure HrPayStructure @relation(fields: [tenantId, companyId, structureId], references: [tenantId, companyId, id], onDelete: Restrict)
+  shiftId String @db.Uuid
+  shift HrShift @relation(fields: [tenantId, companyId, shiftId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reference String @db.VarChar(96)
+  startsOn DateTime @db.Date
+  endsOn DateTime? @db.Date
+  monthlySalary Decimal @db.Decimal(19, 4)
+  overtimeHourly Decimal @default(0) @db.Decimal(19, 4)
+  deductAbsence Boolean @default(false)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, employeeId, startsOn])
+  @@index([tenantId, companyId, shiftId])
+  @@index([tenantId, companyId, structureId])
+}
+
+model HrAttendanceDevice {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  provider String @db.VarChar(32)
+  credential String @db.Text
+  active Boolean @default(true)
+  version Int @default(1)
+  deliveries HrAttendanceDelivery[]
+  records HrAttendanceDay[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, branchId])
+}
+
+model HrAttendanceDelivery {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  deviceId String @db.Uuid
+  device HrAttendanceDevice @relation(fields: [tenantId, companyId, deviceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  deliveryId String @db.VarChar(96)
+  fingerprint String @db.Char(64)
+  accepted Int
+  receivedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([deviceId, deliveryId])
+}
+
+model HrAttendanceDay {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  employeeId String @db.Uuid
+  employee HrEmployee @relation(fields: [tenantId, companyId, employeeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  deviceId String? @db.Uuid
+  device HrAttendanceDevice? @relation(fields: [tenantId, companyId, deviceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  date DateTime @db.Date
+  clockIn DateTime? @db.Timestamptz(3)
+  clockOut DateTime? @db.Timestamptz(3)
+  workedMinutes Int
+  status HrAttendanceStatus
+  overtimeApprovedMinutes Int @default(0)
+  reference String @db.VarChar(120)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, employeeId, date])
+  @@index([tenantId, companyId, deviceId])
+}
+
+model HrLeave {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  employeeId String @db.Uuid
+  employee HrEmployee @relation(fields: [tenantId, companyId, employeeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  kind String @db.VarChar(40)
+  paid Boolean
+  reference String @db.VarChar(120)
+  status HrLeaveStatus @default(requested)
+  decidedAt DateTime? @db.Timestamptz(3)
+  decidedById String? @db.Uuid
+  decidedBy AuthIdentity? @relation(fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, companyId, id])
+  @@index([tenantId, companyId, employeeId, startsOn])
+}
+
+model HrLoan {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  employeeId String @db.Uuid
+  employee HrEmployee @relation(fields: [tenantId, companyId, employeeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  kind HrLoanKind
+  date DateTime @db.Date
+  reference String @db.VarChar(80)
+  amount Decimal @db.Decimal(19, 4)
+  remaining Decimal @db.Decimal(19, 4)
+  installment Decimal @db.Decimal(19, 4)
+  receivableAccountId String @db.Uuid
+  receivableAccount LedgerAccount @relation("HrLoanReceivable", fields: [tenantId, companyId, receivableAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  settlementId String @db.Uuid
+  settlement TreasurySettlement @relation("HrLoanSettlement", fields: [tenantId, companyId, settlementId], references: [tenantId, companyId, id], onDelete: Restrict)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, settlementId])
+  @@index([tenantId, companyId, employeeId, date])
+}
+
+model HrPayrollRun {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  reference String @db.VarChar(80)
+  status HrPayrollStatus @default(draft)
+  journalId String @db.Uuid
+  journal LedgerJournal @relation(fields: [tenantId, companyId, journalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  expenseAccountId String @db.Uuid
+  expenseAccount LedgerAccount @relation("HrPayrollExpense", fields: [tenantId, companyId, expenseAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  payableAccountId String @db.Uuid
+  payableAccount LedgerAccount @relation("HrPayrollPayable", fields: [tenantId, companyId, payableAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  payrollEntryId String? @db.Uuid
+  payrollEntry LedgerEntry? @relation(fields: [tenantId, companyId, payrollEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  settlementId String? @db.Uuid
+  settlement TreasurySettlement? @relation("HrPayrollSettlement", fields: [tenantId, companyId, settlementId], references: [tenantId, companyId, id], onDelete: Restrict)
+  createdById String @db.Uuid
+  createdBy AuthIdentity @relation("HrPayrollCreated", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedById String? @db.Uuid
+  approvedBy AuthIdentity? @relation("HrPayrollApproved", fields: [approvedById], references: [id], onDelete: Restrict)
+  approvedAt DateTime? @db.Timestamptz(3)
+  postedOn DateTime? @db.Date
+  paidOn DateTime? @db.Date
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  calculationDigest String? @db.Char(64)
+  postingFingerprint String? @db.Char(64)
+  paymentFingerprint String? @db.Char(64)
+  payslips HrPayslip[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, branchId, startsOn])
+  @@unique([tenantId, companyId, payrollEntryId])
+  @@unique([tenantId, companyId, settlementId])
+}
+
+model HrPayslip {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  runId String @db.Uuid
+  run HrPayrollRun @relation(fields: [tenantId, companyId, runId], references: [tenantId, companyId, id], onDelete: Restrict)
+  employeeId String @db.Uuid
+  employee HrEmployee @relation(fields: [tenantId, companyId, employeeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  employeeName String @db.VarChar(160)
+  currency String @db.Char(3)
+  base Decimal @db.Decimal(19, 4)
+  gross Decimal @db.Decimal(19, 4)
+  deductions Decimal @db.Decimal(19, 4)
+  net Decimal @db.Decimal(19, 4)
+  snapshot Json
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, runId, employeeId])
+  @@index([tenantId, companyId, employeeId])
+}
+
+model CommerceConnection {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  priceListId String @db.Uuid
+  priceList CatalogPriceList @relation(fields: [tenantId, companyId, priceListId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  provider String @db.VarChar(32)
+  credential String @db.Text
+  version Int @default(1)
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  events CommerceEvent[]
+  customers CommerceCustomer[]
+  orders CommerceOrder[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, branchId])
+}
+
+enum CommerceDirection {
+  inbound
+  outbound
+}
+
+enum CommerceEventState {
+  queued
+  processed
+  review
+}
+
+model CommerceEvent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  connectionId String @db.Uuid
+  connection CommerceConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict)
+  direction CommerceDirection
+  externalId String @db.VarChar(120)
+  topic String @db.VarChar(32)
+  state CommerceEventState @default(queued)
+  fingerprint String @db.Char(64)
+  payload Json
+  result Json?
+  attempts Int @default(0)
+  reason String? @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([connectionId, direction, externalId])
+  @@index([tenantId, companyId, connectionId, createdAt])
+  @@index([direction, state, createdAt])
+}
+
+model CommerceCustomer {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  connectionId String @db.Uuid
+  connection CommerceConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict)
+  externalId String @db.VarChar(120)
+  contactId String @db.Uuid
+  contact TradeContact @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict)
+
+  @@unique([connectionId, externalId])
+  @@index([tenantId, companyId, contactId])
+}
+
+model CommerceOrder {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  connectionId String @db.Uuid
+  connection CommerceConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict)
+  externalId String @db.VarChar(120)
+  fingerprint String @db.Char(64)
+  orderId String @db.Uuid
+  order SalesDocument @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+
+  @@unique([connectionId, externalId])
+  @@unique([tenantId, companyId, orderId])
+}
+
+model OrgTenant {
+  subscription PlatformSubscription?
+  billingInvoices PlatformBillingInvoice[]
+  id             String          @id @default(uuid()) @db.Uuid
+  name           String          @db.VarChar(120)
+  founderId      String          @db.Uuid
+  founder        AuthIdentity    @relation(fields: [founderId], references: [id], onDelete: Restrict)
+  onboardingKey  String          @db.Uuid
+  fingerprint    String          @db.Char(64)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  memberships    OrgMembership[]
+  companies      OrgCompany[]
+  roles          OrgRole[]
+  accessAudit    OrgAccessAudit[]
+  platformStatus PlatformTenantStatus @default(active)
+  planId         String?         @db.Uuid
+  plan           PlatformPlan?  @relation(fields: [planId], references: [id], onDelete: Restrict)
+  entitlements   PlatformTenantFeature[]
+  supportCases   PlatformSupportCase[]
+
+  @@unique([founderId, onboardingKey])
+}
+
+enum PlatformTenantStatus {
+  active
+  suspended
+}
+
+enum PlatformSupportStatus {
+  open
+  in_progress
+  resolved
+  closed
+}
+
+model PlatformPlan {
+  prices PlatformPlanPrice[]
+  id           String      @id @default(uuid()) @db.Uuid
+  code         String      @unique @db.VarChar(32)
+  name         String      @db.VarChar(120)
+  nameArabic   String?     @db.VarChar(120)
+  companyLimit Int
+  branchLimit  Int
+  memberLimit  Int
+  active       Boolean     @default(true)
+  tenants      OrgTenant[]
+}
+
+enum PlatformBillingInterval {
+  monthly
+  yearly
+}
+
+enum PlatformSubscriptionStatus {
+  pending
+  trialing
+  active
+  pastDue
+  canceled
+}
+
+enum PlatformBillingInvoiceStatus {
+  open
+  paid
+  voided
+}
+
+enum PlatformBillingCheckoutStatus {
+  creating
+  review
+  open
+  failed
+  expired
+  paid
+}
+
+model PlatformPlanPrice {
+  id String @id @default(uuid()) @db.Uuid
+  planId String @db.Uuid
+  plan PlatformPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  code String @unique @db.VarChar(32)
+  currency String @db.Char(3)
+  amountMinor Int
+  interval PlatformBillingInterval
+  trialDays Int
+  graceDays Int
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  subscriptions PlatformSubscription[] @relation("SubscriptionCurrentPrice")
+  pendingSubscriptions PlatformSubscription[] @relation("SubscriptionNextPrice")
+  invoices PlatformBillingInvoice[]
+}
+
+model PlatformSubscription {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @unique @db.Uuid
+  tenant OrgTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  tenantName String @db.VarChar(120)
+  priceId String @db.Uuid
+  price PlatformPlanPrice @relation("SubscriptionCurrentPrice", fields: [priceId], references: [id], onDelete: Restrict)
+  nextPriceId String? @db.Uuid
+  nextPrice PlatformPlanPrice? @relation("SubscriptionNextPrice", fields: [nextPriceId], references: [id], onDelete: Restrict)
+  status PlatformSubscriptionStatus
+  serviceUntil DateTime @db.Timestamptz(3)
+  graceUntil DateTime @db.Timestamptz(3)
+  cancelAtEnd Boolean @default(false)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  invoices PlatformBillingInvoice[]
+
+  @@unique([tenantId,id])
+  @@index([status,serviceUntil])
+}
+
+model PlatformBillingInvoice {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  tenant OrgTenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  subscriptionId String @db.Uuid
+  subscription PlatformSubscription @relation(fields: [tenantId,subscriptionId], references: [tenantId,id], onDelete: Restrict)
+  priceId String @db.Uuid
+  price PlatformPlanPrice @relation(fields: [priceId], references: [id], onDelete: Restrict)
+  periodStart DateTime @db.Timestamptz(3)
+  periodEnd DateTime @db.Timestamptz(3)
+  number String @unique @db.VarChar(40)
+  amountMinor Int
+  currency String @db.Char(3)
+  status PlatformBillingInvoiceStatus @default(open)
+  paidAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  checkouts PlatformBillingCheckout[]
+
+  @@unique([tenantId,id])
+  @@index([subscriptionId,periodStart])
+  @@index([tenantId,status])
+}
+
+model PlatformBillingCheckout {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  invoiceId String @db.Uuid
+  invoice PlatformBillingInvoice @relation(fields: [tenantId,invoiceId], references: [tenantId,id], onDelete: Restrict)
+  provider PaymentProvider
+  mode PaymentProviderMode
+  status PlatformBillingCheckoutStatus @default(creating)
+  providerOrder String? @db.VarChar(256)
+  providerTransaction String? @db.VarChar(256)
+  checkoutLink String?
+  idempotencyKey String @db.Uuid
+  errorCode String? @db.VarChar(32)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId,idempotencyKey])
+  @@unique([provider,mode,providerOrder])
+  @@unique([provider,mode,providerTransaction])
+  @@index([tenantId,invoiceId])
+}
+
+model PlatformBillingEvent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String? @db.Uuid
+  provider PaymentProvider
+  mode PaymentProviderMode
+  providerEvent String @db.VarChar(256)
+  providerOrder String @db.VarChar(256)
+  providerTransaction String? @db.VarChar(256)
+  amountMinor Int
+  currency String @db.Char(3)
+  providerState String @db.VarChar(16)
+  decision String @db.VarChar(24)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([provider,mode,providerEvent])
+  @@index([tenantId,createdAt])
+}
+
+model PlatformFeature {
+  code       String @id @db.VarChar(32)
+  name       String @db.VarChar(120)
+  nameArabic String? @db.VarChar(120)
+  active     Boolean @default(true)
+  overrides  PlatformTenantFeature[]
+}
+
+model PlatformTenantFeature {
+  tenantId   String          @db.Uuid
+  featureCode String         @db.VarChar(32)
+  tenant     OrgTenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  feature    PlatformFeature @relation(fields: [featureCode], references: [code], onDelete: Restrict)
+  enabled    Boolean
+  updatedAt  DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@id([tenantId, featureCode])
+}
+
+model PlatformSupportCase {
+  id         String                @id @default(uuid()) @db.Uuid
+  tenantId   String                @db.Uuid
+  tenant     OrgTenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  openedById String                @db.Uuid
+  openedBy   AuthIdentity          @relation(fields: [openedById], references: [id], onDelete: Restrict)
+  title      String                @db.VarChar(160)
+  notes      String                @db.VarChar(2000)
+  customerCompanyId String? @db.Uuid
+  customerCompany OrgCompany? @relation(fields: [tenantId, customerCompanyId], references: [tenantId, id], onDelete: Restrict)
+  customerMessage String? @db.VarChar(2000)
+  customerRequestKey String? @db.Uuid
+  status     PlatformSupportStatus @default(open)
+  createdAt  DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime              @updatedAt @db.Timestamptz(3)
+
+  @@index([tenantId, status])
+  @@unique([tenantId, customerCompanyId, openedById, customerRequestKey], map: "platform_support_customer_request_key")
+}
+
+enum PlatformBackupKind {
+  backup
+  restore
+}
+
+enum PlatformBackupStatus {
+  queued
+  running
+  complete
+  failed
+}
+
+model PlatformBackupJob {
+  id String @id @default(uuid()) @db.Uuid
+  kind PlatformBackupKind
+  status PlatformBackupStatus @default(queued)
+  scheduledDay DateTime? @unique @db.Date
+  requestedById String? @db.Uuid
+  sourceId String? @db.Uuid
+  source PlatformBackupJob? @relation("BackupRestoreSource", fields: [sourceId], references: [id], onDelete: Restrict)
+  restores PlatformBackupJob[] @relation("BackupRestoreSource")
+  objectKey String? @db.VarChar(512)
+  sha256 String? @db.Char(64)
+  bytes BigInt?
+  manifest Json?
+  errorCode String? @db.VarChar(32)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  startedAt DateTime? @db.Timestamptz(3)
+  capturedAt DateTime? @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  expiresAt DateTime? @db.Timestamptz(3)
+  purgedAt DateTime? @db.Timestamptz(3)
+  durationMs Int?
+  recoveryAgeMs BigInt?
+
+  @@index([status,createdAt])
+  @@index([kind,finishedAt])
+  @@index([sourceId])
+}
+
+model PlatformConfig {
+  id                Int     @id
+  onboardingEnabled Boolean @default(true)
+}
+
+model PlatformAudit {
+  id         String       @id @default(uuid()) @db.Uuid
+  actorId    String       @db.Uuid
+  actor      AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action     String       @db.VarChar(64)
+  subject    String       @db.VarChar(64)
+  metadata   Json
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+}
+
+model OrgMembership {
+  tenantId   String       @db.Uuid
+  actorId    String       @db.Uuid
+  owner      Boolean      @default(false)
+  email      String       @db.VarChar(254)
+  revokedAt  DateTime?    @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  tenant     OrgTenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actor      AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  selection  OrgSelection[]
+  grants     OrgGrant[]
+
+  @@id([tenantId, actorId])
+  @@index([actorId])
+}
+
+enum AnalyticsRunStatus {
+  running
+  complete
+  failed
+}
+
+model AnalyticsReport {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId,id], onDelete: Restrict)
+  actorId String @db.Uuid
+  name String @db.VarChar(120)
+  definition Json
+  pinned Boolean @default(false)
+  scheduleHour Int? @db.SmallInt
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  runs AnalyticsRun[]
+
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,actorId,name])
+  @@index([scheduleHour,id])
+}
+
+model AnalyticsRun {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  reportId String @db.Uuid
+  report AnalyticsReport @relation(fields: [tenantId,companyId,reportId], references: [tenantId,companyId,id], onDelete: Restrict)
+  scheduledDay DateTime @db.Date
+  status AnalyticsRunStatus @default(running)
+  definition Json
+  result Json?
+  errorCode String? @db.VarChar(32)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+
+  @@unique([reportId,scheduledDay])
+  @@index([tenantId,companyId,reportId,createdAt])
+}
+
+model OrgCompany {
+  customerSupportCases PlatformSupportCase[]
+  onboardingCheckpoints OrgOnboardingCheckpoint[]
+  savedReports AnalyticsReport[]
+  paymentConnections PaymentConnection[]
+  etaWorkerScopes EtaWorkerScope[]
+  projects Project[]
+  hrDepartments HrDepartment[]
+  hrShifts HrShift[]
+  hrPayStructures HrPayStructure[]
+  fixedAssetCategories FixedAssetCategory[]
+  commerceConnections CommerceConnection[]
+  ledgerAccountGroups LedgerAccountGroup[]
+  ledgerCostCenters LedgerCostCenter[]
+  treasuryMethods TreasuryMethod[]
+  salesCommissionRates SalesCommissionRate[]
+  id              String     @id @default(uuid()) @db.Uuid
+  tenantId        String     @db.Uuid
+  tenant          OrgTenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name            String     @db.VarChar(120)
+  code            String     @db.VarChar(20)
+  baseCurrency    String     @db.Char(3)
+  timeZone        String     @db.VarChar(64)
+  fiscalStartMonth Int
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  branches        OrgBranch[]
+  selections      OrgSelection[]
+  grants          OrgGrant[]
+  invitations     OrgInvitation[]
+  ledgerAccounts  LedgerAccount[]
+  ledgerJournals  LedgerJournal[]
+  treasuryOpenings TreasuryOpeningBatch[]
+  ledgerYears     LedgerYear[]
+  ledgerRates     LedgerRate[]
+  ledgerTaxes     LedgerTax[]
+  ledgerMappings  LedgerPostingMap[]
+  tradeContacts   TradeContact[]
+  tradeAddresses  TradeAddress[]
+  tradePeople     TradeContactPerson[]
+  catalogCategories CatalogCategory[]
+  catalogUnits    CatalogUnit[]
+  catalogProducts CatalogProduct[]
+  catalogConversions CatalogConversion[]
+  catalogPriceLists CatalogPriceList[]
+  catalogPrices   CatalogPrice[]
+  masterAudits    MasterDataAudit[]
+  stockWarehouses StockWarehouse[]
+  stockLocations StockLocation[]
+  stockBalances StockBalance[]
+  stockValuations StockValuation[]
+  stockReservations StockReservation[]
+  stockDocuments StockDocument[]
+  stockDocumentLines StockDocumentLine[]
+  stockMovements StockMovement[]
+  stockCostLayers StockCostLayer[]
+  stockCostAllocations StockCostAllocation[]
+  stockTraceCodes StockTraceCode[]
+  posTerminals PosTerminal[]
+  crmSources CrmSource[]
+  crmSegments CrmSegment[]
+  crmPipelines CrmPipeline[]
+  stockLowAlerts StockLowAlert[]
+  productFamilies CatalogProductFamily[]
+  stockCounts StockCount[]
+  stockReorderRules StockReorderRule[]
+  purchaseRequestRecords PurchaseRequest[]
+  purchaseRequestLineRecords PurchaseRequestLine[]
+  supplierQuoteRecords SupplierQuote[]
+  supplierQuoteLineRecords SupplierQuoteLine[]
+  purchaseOrderRecords PurchaseOrder[]
+  purchaseOrderLineRecords PurchaseOrderLine[]
+  purchaseReceiptRecords PurchaseReceipt[]
+  purchaseReceiptLineRecords PurchaseReceiptLine[]
+  vendorBillRecords VendorBill[]
+  vendorBillLineRecords VendorBillLine[]
+  purchaseReturnRecords PurchaseReturn[]
+  purchaseReturnLineRecords PurchaseReturnLine[]
+  documentSequences DocumentSequence[]
+  purchaseAudit PurchaseAudit[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+}
+
+model OrgBranch {
+  productionProfiles ProductionProfile[]
+  productionCenters ProductionWorkCenter[]
+  productionBoms ProductionBom[]
+  projects Project[]
+  hrEmployees HrEmployee[]
+  hrAttendanceDevices HrAttendanceDevice[]
+  hrPayrollRuns HrPayrollRun[]
+  fixedAssetLocations FixedAssetLocation[]
+  commerceConnections CommerceConnection[]
+  treasuryAccounts TreasuryAccount[]
+  posTerminals PosTerminal[]
+  crmLeads CrmLead[]
+  crmOpportunities CrmOpportunity[]
+  representativeProfiles RepresentativeProfile[]
+  id          String     @id @default(uuid()) @db.Uuid
+  tenantId    String     @db.Uuid
+  companyId   String     @db.Uuid
+  company     OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  name        String     @db.VarChar(120)
+  code        String     @db.VarChar(20)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  selections  OrgSelection[]
+  grants      OrgGrant[]
+  invitations OrgInvitation[]
+
+  stockWarehouses StockWarehouse[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model OrgSelection {
+  actorId      String        @id @db.Uuid
+  actor        AuthIdentity  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  tenantId     String        @db.Uuid
+  membership   OrgMembership @relation(fields: [tenantId, actorId], references: [tenantId, actorId], onDelete: Restrict)
+  companyId    String        @db.Uuid
+  company      OrgCompany    @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  branchId     String?       @db.Uuid
+  branch       OrgBranch?    @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([tenantId, companyId])
+}
+
+model OrgRole {
+  id          String          @id @default(uuid()) @db.Uuid
+  tenantId    String          @db.Uuid
+  tenant      OrgTenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  code        String          @db.VarChar(40)
+  name        String          @db.VarChar(120)
+  nameArabic  String?         @db.VarChar(120)
+  permissions String[]        @default([])
+  grants      OrgGrant[]
+  invitations OrgInvitation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+}
+
+model OrgGrant {
+  id          String        @id @default(uuid()) @db.Uuid
+  tenantId    String        @db.Uuid
+  actorId     String        @db.Uuid
+  membership  OrgMembership @relation(fields: [tenantId, actorId], references: [tenantId, actorId], onDelete: Restrict)
+  roleId      String        @db.Uuid
+  role        OrgRole       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+  companyId   String?       @db.Uuid
+  company     OrgCompany?   @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  branchId    String?       @db.Uuid
+  branch      OrgBranch?    @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  scopeKey    String        @db.VarChar(36)
+  revokedAt   DateTime?     @db.Timestamptz(3)
+
+  @@unique([tenantId, actorId, roleId, scopeKey])
+}
+
+model OrgInvitation {
+  id           String       @id @default(uuid()) @db.Uuid
+  tenantId     String       @db.Uuid
+  email        String       @db.VarChar(254)
+  roleId       String       @db.Uuid
+  role         OrgRole      @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+  companyId    String?      @db.Uuid
+  company      OrgCompany?  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  branchId     String?      @db.Uuid
+  branch       OrgBranch?   @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  inviterId    String       @db.Uuid
+  hash         String       @unique @db.Char(64)
+  capture      String
+  delivery     AuthMailDelivery?
+  expiresAt    DateTime     @db.Timestamptz(3)
+  acceptedAt   DateTime?    @db.Timestamptz(3)
+  revokedAt    DateTime?    @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([tenantId, email])
+}
+
+model OrgAccessAudit {
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @db.Uuid
+  tenant      OrgTenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actorId     String       @db.Uuid
+  actor       AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action      String       @db.VarChar(64)
+  subjectId   String       @db.Uuid
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([tenantId, createdAt])
+}
+
+model OrgOnboardingCheckpoint {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  reviewed Boolean
+  reference String? @db.VarChar(160)
+  updatedById String @db.Uuid
+  updatedBy AuthIdentity @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, code])
+}
+
+enum LedgerAccountType {
+  asset
+  liability
+  equity
+  revenue
+  expense
+}
+
+enum LedgerJournalType {
+  general
+  opening
+  sales
+  purchases
+  bank
+  cash
+  inventory
+}
+
+enum LedgerEntryStatus {
+  draft
+  posted
+}
+
+model LedgerAccount {
+  treasuryOpeningOffsets TreasuryOpeningBatch[]
+  treasuryOpeningControls TreasuryOpeningItem[]
+  productionWipProfiles ProductionProfile[] @relation("ProductionWip")
+  productionLaborProfiles ProductionProfile[] @relation("ProductionLabor")
+  productionOverheadProfiles ProductionProfile[] @relation("ProductionOverhead")
+  productionScrapProfiles ProductionProfile[] @relation("ProductionScrap")
+  projectFinance ProjectFinance[]
+  hrDeductionComponents HrPayComponent[] @relation("HrDeductionAccount")
+  hrLoanReceivables HrLoan[] @relation("HrLoanReceivable")
+  hrSalaryExpenses HrPayrollRun[] @relation("HrPayrollExpense")
+  hrSalaryPayables HrPayrollRun[] @relation("HrPayrollPayable")
+  fixedAssetCostCategories FixedAssetCategory[] @relation("FixedAssetCost")
+  fixedAssetAccumulatedCategories FixedAssetCategory[] @relation("FixedAssetAccumulated")
+  fixedAssetExpenseCategories FixedAssetCategory[] @relation("FixedAssetExpense")
+  fixedAssetDisposalCategories FixedAssetCategory[] @relation("FixedAssetDisposalResult")
+  fixedAssetReserveCategories FixedAssetCategory[] @relation("FixedAssetReserve")
+  fixedAssetRevaluationCategories FixedAssetCategory[] @relation("FixedAssetRevaluationResult")
+  groupId String? @db.Uuid
+  group LedgerAccountGroup? @relation(fields: [tenantId, companyId, groupId], references: [tenantId, companyId, id], onDelete: Restrict)
+  cashFlowClass LedgerCashFlowClass?
+  budgets LedgerBudget[]
+  treasuryOffsets TreasurySettlement[]
+  treasuryAccounts TreasuryAccount[]
+  salesReceivables SalesInvoice[] @relation("InvoiceReceivable")
+  salesRevenue SalesInvoiceLine[] @relation("InvoiceRevenue")
+  salesTaxes SalesInvoiceLine[] @relation("InvoiceOutputTax")
+  id        String            @id @default(uuid()) @db.Uuid
+  tenantId  String            @db.Uuid
+  companyId String            @db.Uuid
+  company   OrgCompany        @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code      String            @db.VarChar(24)
+  name      String            @db.VarChar(120)
+  type      LedgerAccountType
+  postable  Boolean           @default(true)
+  active    Boolean           @default(true)
+  parentId  String?           @db.Uuid
+  parent    LedgerAccount?    @relation("LedgerAccountParent", fields: [tenantId, companyId, parentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  children  LedgerAccount[]   @relation("LedgerAccountParent")
+  lines     LedgerLine[]
+  mappings  LedgerPostingMap[]
+  contactReceivables TradeContact[] @relation("TradeReceivables")
+  contactPayables TradeContact[] @relation("TradePayables")
+  productRevenue CatalogProduct[] @relation("CatalogRevenue")
+  productInventory CatalogProduct[] @relation("CatalogInventory")
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model LedgerJournal {
+  treasuryOpenings TreasuryOpeningBatch[]
+  paymentConnections PaymentConnection[]
+  productionProfiles ProductionProfile[]
+  hrPayrollRuns HrPayrollRun[]
+  fixedAssetCategories FixedAssetCategory[]
+  posTerminals PosTerminal[]
+  posTenderChannels PosTenderChannel[]
+  representativeInvoiceProfiles RepresentativeProfile[] @relation("RepresentativeInvoiceJournal")
+  representativeCashProfiles RepresentativeProfile[] @relation("RepresentativeCashJournal")
+  id         String            @id @default(uuid()) @db.Uuid
+  tenantId   String            @db.Uuid
+  companyId  String            @db.Uuid
+  company    OrgCompany        @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code       String            @db.VarChar(20)
+  name       String            @db.VarChar(120)
+  type       LedgerJournalType
+  nextNumber Int               @default(1)
+  entries    LedgerEntry[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model LedgerYear {
+  id        String         @id @default(uuid()) @db.Uuid
+  tenantId  String         @db.Uuid
+  companyId String         @db.Uuid
+  company   OrgCompany     @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  name      String         @db.VarChar(80)
+  start     DateTime       @db.Date
+  end       DateTime       @db.Date
+  closedAt  DateTime?      @db.Timestamptz(3)
+  periods   LedgerPeriod[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, start])
+}
+
+model LedgerPeriod {
+  budgets LedgerBudget[]
+  id        String        @id @default(uuid()) @db.Uuid
+  tenantId  String        @db.Uuid
+  companyId String        @db.Uuid
+  yearId    String        @db.Uuid
+  year      LedgerYear    @relation(fields: [tenantId, companyId, yearId], references: [tenantId, companyId, id], onDelete: Restrict)
+  start     DateTime      @db.Date
+  end       DateTime      @db.Date
+  closedAt  DateTime?     @db.Timestamptz(3)
+  entries   LedgerEntry[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, start])
+}
+
+model LedgerRate {
+  id        String     @id @default(uuid()) @db.Uuid
+  tenantId  String     @db.Uuid
+  companyId String     @db.Uuid
+  company   OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  from      String     @db.Char(3)
+  to        String     @db.Char(3)
+  date      DateTime   @db.Date
+  rate      Decimal    @db.Decimal(20, 10)
+  source    String     @db.VarChar(80)
+
+  @@unique([tenantId, companyId, from, to, date])
+}
+
+model LedgerTax {
+  id         String     @id @default(uuid()) @db.Uuid
+  tenantId   String     @db.Uuid
+  companyId  String     @db.Uuid
+  company    OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code       String     @db.VarChar(20)
+  name       String     @db.VarChar(120)
+  percent    Decimal    @db.Decimal(9, 6)
+  inclusive  Boolean    @default(false)
+  active     Boolean    @default(true)
+
+  products CatalogProduct[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model LedgerEntry {
+  treasuryOpening TreasuryOpeningBatch?
+  productionEvent ProductionEvent?
+  projectFinance ProjectFinance?
+  hrPayrollRun HrPayrollRun?
+  fixedAssetEvent FixedAssetEvent?
+  treasurySettlement TreasurySettlement?
+  treasuryTransfer TreasuryTransfer?
+  id          String            @id @default(uuid()) @db.Uuid
+  tenantId    String            @db.Uuid
+  companyId   String            @db.Uuid
+  journalId   String            @db.Uuid
+  journal     LedgerJournal     @relation(fields: [tenantId, companyId, journalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  periodId    String?           @db.Uuid
+  period      LedgerPeriod?     @relation(fields: [tenantId, companyId, periodId], references: [tenantId, companyId, id], onDelete: Restrict)
+  date        DateTime          @db.Date
+  description String            @db.VarChar(250)
+  currency    String            @db.Char(3)
+  baseCurrency String           @db.Char(3)
+  rate        Decimal           @db.Decimal(20, 10)
+  rateDate    DateTime          @db.Date
+  rateSource  String            @db.VarChar(80)
+  status      LedgerEntryStatus @default(draft)
+  number      String?           @db.VarChar(40)
+  idempotencyKey String         @db.Uuid
+  fingerprint String           @db.Char(64)
+  sourceType  String?          @db.VarChar(40)
+  sourceId    String?          @db.Uuid
+  sourceEvent String?          @db.VarChar(40)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  postedAt    DateTime?         @db.Timestamptz(3)
+  postedById  String?           @db.Uuid
+  postedBy    AuthIdentity?     @relation(fields: [postedById], references: [id], onDelete: Restrict)
+  reversesId  String?           @db.Uuid
+  reverses    LedgerEntry?      @relation("LedgerReversal", fields: [tenantId, companyId, reversesId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reversal    LedgerEntry?      @relation("LedgerReversal")
+  stockDocument StockDocument?
+  vendorBill VendorBill?
+  salesInvoice SalesInvoice?
+  lines       LedgerLine[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, journalId, number])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, sourceType, sourceId, sourceEvent], map: "ledger_entry_source_event_key")
+  @@unique([tenantId, companyId, reversesId])
+  @@index([tenantId, companyId, status, date])
+}
+
+model LedgerLine {
+  costCenterId String? @db.Uuid
+  costCenter LedgerCostCenter? @relation(fields: [tenantId, companyId, costCenterId], references: [tenantId, companyId, id], onDelete: Restrict)
+  treasuryMatches TreasuryReconciliationLine[]
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @db.Uuid
+  companyId  String        @db.Uuid
+  entryId    String        @db.Uuid
+  entry      LedgerEntry   @relation(fields: [tenantId, companyId, entryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  accountId  String        @db.Uuid
+  account    LedgerAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  position   Int
+  debit      Decimal       @db.Decimal(20, 4)
+  credit     Decimal       @db.Decimal(20, 4)
+  baseDebit  Decimal       @db.Decimal(20, 4)
+  baseCredit Decimal       @db.Decimal(20, 4)
+
+  @@unique([tenantId, companyId, entryId, position])
+  @@unique([tenantId, companyId, id])
+  @@index([tenantId, companyId, accountId])
+}
+
+enum LedgerCashFlowClass {
+  operating
+  investing
+  financing
+}
+
+model LedgerAccountGroup {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(20)
+  name String @db.VarChar(120)
+  type LedgerAccountType
+  accounts LedgerAccount[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model LedgerCostCenter {
+  project Project?
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(20)
+  name String @db.VarChar(120)
+  lines LedgerLine[]
+  budgets LedgerBudget[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model LedgerBudget {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  ledgerAccountId String @db.Uuid
+  ledgerAccount LedgerAccount @relation(fields: [tenantId, companyId, ledgerAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  costCenterId String? @db.Uuid
+  costCenter LedgerCostCenter? @relation(fields: [tenantId, companyId, costCenterId], references: [tenantId, companyId, id], onDelete: Restrict)
+  periodId String @db.Uuid
+  period LedgerPeriod @relation(fields: [tenantId, companyId, periodId], references: [tenantId, companyId, id], onDelete: Restrict)
+  amount Decimal @db.Decimal(20, 4)
+  updatedById String @db.Uuid
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([tenantId, companyId, periodId, ledgerAccountId, costCenterId], map: "LedgerBudget_scoped_period_account_center_key")
+  @@index([tenantId, companyId, periodId])
+}
+
+enum LedgerPostingPurpose {
+  receivables
+  payables
+  salesRevenue
+  stockAsset
+  goodsReceived
+  costOfSales
+  inputTax
+  outputTax
+  cash
+  roundingGain
+  roundingLoss
+  stockAdjustmentGain
+  stockAdjustmentLoss
+  purchaseServiceExpense
+  purchaseVarianceGain
+  purchaseVarianceLoss
+  stockOpeningClearing
+}
+
+model LedgerPostingMap {
+  tenantId  String               @db.Uuid
+  companyId String               @db.Uuid
+  company   OrgCompany           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  purpose   LedgerPostingPurpose
+  accountId String               @db.Uuid
+  account   LedgerAccount        @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+
+  @@id([tenantId, companyId, purpose])
+}
+
+enum CatalogProductKind {
+  stockable
+  service
+}
+
+model TradeContact {
+  projects Project[]
+  commerceCustomers CommerceCustomer[]
+  posTerminals PosTerminal[]
+  crmLeads CrmLead[]
+  crmOpportunities CrmOpportunity[]
+  representativeAssignments RepresentativeCustomer[]
+  treasurySettlements TreasurySettlement[]
+  treasuryOpeningItems TreasuryOpeningItem[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(160)
+  email String? @db.VarChar(254)
+  phone String? @db.VarChar(32)
+  taxNumber String? @db.VarChar(64)
+  customer Boolean @default(false)
+  supplier Boolean @default(false)
+  paymentDays Int @default(0)
+  creditLimit Decimal? @db.Decimal(19, 4)
+  receivableAccountId String? @db.Uuid
+  receivableAccount LedgerAccount? @relation("TradeReceivables", fields: [tenantId, companyId, receivableAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  payableAccountId String? @db.Uuid
+  payableAccount LedgerAccount? @relation("TradePayables", fields: [tenantId, companyId, payableAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  addresses TradeAddress[]
+  people TradeContactPerson[]
+  supplierQuotes SupplierQuote[]
+  supplierPrices SupplierPrice[]
+  purchaseOrders PurchaseOrder[]
+  vendorBills VendorBill[]
+  salesDocuments SalesDocument[]
+  salesPriceAssignment SalesCustomerPrice?
+  active Boolean @default(true)
+  @@unique([tenantId, companyId, code])
+  @@index([tenantId, companyId, active, name])
+  @@unique([tenantId, companyId, id])
+}
+
+model TradeAddress {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contactId String @db.Uuid
+  contact TradeContact @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict)
+  label String @db.VarChar(80)
+  line1 String @db.VarChar(160)
+  line2 String? @db.VarChar(160)
+  city String @db.VarChar(100)
+  region String? @db.VarChar(100)
+  postalCode String? @db.VarChar(20)
+  country String @db.Char(2)
+  active Boolean @default(true)
+  @@unique([tenantId, companyId, contactId, label])
+  @@unique([tenantId, companyId, id])
+}
+
+model TradeContactPerson {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contactId String @db.Uuid
+  contact TradeContact @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict)
+  name String @db.VarChar(120)
+  position String? @db.VarChar(100)
+  email String? @db.VarChar(254)
+  phone String? @db.VarChar(32)
+  active Boolean @default(true)
+  @@index([tenantId, companyId, contactId])
+  @@unique([tenantId, companyId, id])
+}
+
+model CatalogCategory {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(120)
+  products CatalogProduct[]
+  active Boolean @default(true)
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, id])
+}
+
+model CatalogUnit {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(20)
+  name String @db.VarChar(120)
+  precision Int @default(0)
+  products CatalogProduct[]
+  conversions CatalogConversion[]
+  supplierPrices SupplierPrice[]
+  salesLines SalesLine[]
+  stockLines StockDocumentLine[]
+  purchaseRequestLines PurchaseRequestLine[]
+  supplierQuoteLines SupplierQuoteLine[]
+  purchaseOrderLines PurchaseOrderLine[]
+  active Boolean @default(true)
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, id])
+}
+
+model CatalogProduct {
+  productionBoms ProductionBom[]
+  productionBomLines ProductionBomLine[]
+  productionMaterials ProductionMaterial[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  sku String @db.VarChar(40)
+  barcode String? @db.VarChar(64)
+  name String @db.VarChar(160)
+  kind CatalogProductKind
+  costMethod StockCostMethod @default(weightedAverage)
+  trackingMode StockTrackingMode @default(none)
+  familyId String? @db.Uuid
+  family CatalogProductFamily? @relation(fields: [tenantId, companyId, familyId], references: [tenantId, companyId, id], onDelete: Restrict)
+  variantAttributes Json @default("{}")
+  categoryId String @db.Uuid
+  category CatalogCategory @relation(fields: [tenantId, companyId, categoryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  unitId String @db.Uuid
+  unit CatalogUnit @relation(fields: [tenantId, companyId, unitId], references: [tenantId, companyId, id], onDelete: Restrict)
+  taxId String? @db.Uuid
+  tax LedgerTax? @relation(fields: [tenantId, companyId, taxId], references: [tenantId, companyId, id], onDelete: Restrict)
+  revenueAccountId String? @db.Uuid
+  revenueAccount LedgerAccount? @relation("CatalogRevenue", fields: [tenantId, companyId, revenueAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  inventoryAccountId String? @db.Uuid
+  inventoryAccount LedgerAccount? @relation("CatalogInventory", fields: [tenantId, companyId, inventoryAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  conversions CatalogConversion[]
+  prices CatalogPrice[]
+  supplierPrices SupplierPrice[]
+  salesLines SalesLine[]
+  stockBalances StockBalance[]
+  stockCostLayers StockCostLayer[]
+  traceCodes StockTraceCode[]
+  stockValuation StockValuation?
+  stockReservations StockReservation[]
+  stockLines StockDocumentLine[]
+  stockCounts StockCount[]
+  reorderRules StockReorderRule[]
+  stockLowAlerts StockLowAlert[]
+  purchaseRequestLines PurchaseRequestLine[]
+  supplierQuoteLines SupplierQuoteLine[]
+  purchaseOrderLines PurchaseOrderLine[]
+  active Boolean @default(true)
+  @@unique([tenantId, companyId, sku])
+  @@unique([tenantId, companyId, barcode])
+  @@index([tenantId, companyId, active, name])
+  @@index([tenantId, companyId, familyId])
+  @@unique([tenantId, companyId, id])
+}
+
+model CatalogProductFamily {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(120)
+  active Boolean @default(true)
+  variants CatalogProduct[]
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, id])
+}
+
+model CatalogConversion {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  unitId String @db.Uuid
+  unit CatalogUnit @relation(fields: [tenantId, companyId, unitId], references: [tenantId, companyId, id], onDelete: Restrict)
+  baseQuantity Decimal @db.Decimal(19, 6)
+  active Boolean @default(true)
+  @@unique([tenantId, companyId, productId, unitId])
+  @@unique([tenantId, companyId, id])
+}
+
+model CatalogPriceList {
+  commerceConnections CommerceConnection[]
+  posTerminals PosTerminal[]
+  representativeAssignments RepresentativeCustomer[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(120)
+  currency String @db.Char(3)
+  prices CatalogPrice[]
+  salesDocuments SalesDocument[]
+  salesCustomerPrices SalesCustomerPrice[]
+  active Boolean @default(true)
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, id])
+}
+
+model CatalogPrice {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  listId String @db.Uuid
+  list CatalogPriceList @relation(fields: [tenantId, companyId, listId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  amount Decimal @db.Decimal(19, 4)
+  active Boolean @default(true)
+  @@unique([tenantId, companyId, listId, productId])
+  @@unique([tenantId, companyId, id])
+}
+
+model MasterDataAudit {
+  id BigInt @id @default(autoincrement())
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  actorId String? @db.Uuid
+  module String @db.VarChar(10)
+  collection String @db.VarChar(30)
+  recordId String @db.Uuid
+  action String @db.VarChar(10)
+  at DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([tenantId, companyId, collection, recordId, id])
+}
+
+enum StockTrackingMode {
+  none
+  lot
+  serial
+}
+
+enum StockCostMethod {
+  weightedAverage
+  fifo
+}
+
+enum StockDocumentStatus {
+  draft
+  posted
+  cancelled
+}
+
+enum StockDocumentKind {
+  receipt
+  delivery
+  transfer
+  adjustment
+  receiptReturn
+  deliveryReturn
+  opening
+}
+
+model StockWarehouse {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(120)
+  branchId String? @db.Uuid
+  branch OrgBranch? @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  active Boolean @default(true)
+  locations StockLocation[]
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockLocation {
+  productionMaterialProfiles ProductionProfile[] @relation("ProductionMaterialLocation")
+  productionOutputProfiles ProductionProfile[] @relation("ProductionOutputLocation")
+  commerceConnections CommerceConnection[]
+  posTerminals PosTerminal[]
+  representativeProfiles RepresentativeProfile[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  warehouseId String @db.Uuid
+  warehouse StockWarehouse @relation(fields: [tenantId, companyId, warehouseId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(120)
+  active Boolean @default(true)
+  balances StockBalance[]
+  reservations StockReservation[]
+  incoming StockDocumentLine[] @relation("StockDestination")
+  outgoing StockDocumentLine[] @relation("StockSource")
+  counts StockCount[]
+  reorderRules StockReorderRule[]
+  lowAlerts StockLowAlert[]
+  costLayers StockCostLayer[]
+  traceSources StockTraceMovement[] @relation("StockTraceSource")
+  traceDestinations StockTraceMovement[] @relation("StockTraceDestination")
+  @@unique([tenantId, companyId, warehouseId, code])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockBalance {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  onHand Decimal @default(0) @db.Decimal(21, 6)
+  reserved Decimal @default(0) @db.Decimal(21, 6)
+  @@unique([tenantId, companyId, locationId, productId])
+  @@index([tenantId, companyId, productId])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockValuation {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quantity Decimal @default(0) @db.Decimal(21, 6)
+  value Decimal @default(0) @db.Decimal(20, 4)
+  lastDate DateTime? @db.Date
+  @@unique([tenantId, companyId, productId])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockReservation {
+  productionReservation ProductionReservation?
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(21, 6)
+  consumed Decimal @default(0) @db.Decimal(21, 6)
+  releasedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  lines StockDocumentLine[]
+  salesLine SalesLine?
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, productId, locationId, releasedAt])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockDocument {
+  productionEvent ProductionEvent?
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  kind StockDocumentKind
+  status StockDocumentStatus @default(draft)
+  date DateTime @db.Date
+  reference String @db.VarChar(80)
+  notes String? @db.VarChar(500)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  purchaseLinked Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  postedAt DateTime? @db.Timestamptz(3)
+  postedById String? @db.Uuid
+  postedBy AuthIdentity? @relation("PostedStock", fields: [postedById], references: [id], onDelete: Restrict)
+  openingImportedById String? @db.Uuid
+  openingImportedBy AuthIdentity? @relation("ImportedOpeningStock", fields: [openingImportedById], references: [id], onDelete: Restrict)
+  ledgerEntryId String? @db.Uuid
+  ledgerEntry LedgerEntry? @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  lines StockDocumentLine[]
+  count StockCount?
+  purchaseReceipt PurchaseReceipt? @relation("ReceivingPurchaseStock")
+  purchaseReturn PurchaseReturn? @relation("ReturnPurchaseStock")
+  salesShipment SalesShipment?
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, status, date])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockDocumentLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  documentId String @db.Uuid
+  document StockDocument @relation(fields: [tenantId, companyId, documentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  position Int
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  sourceId String? @db.Uuid
+  source StockLocation? @relation("StockSource", fields: [tenantId, companyId, sourceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  destinationId String? @db.Uuid
+  destination StockLocation? @relation("StockDestination", fields: [tenantId, companyId, destinationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reservationId String? @db.Uuid
+  reservation StockReservation? @relation(fields: [tenantId, companyId, reservationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  originalLineId String? @db.Uuid
+  originalLine StockDocumentLine? @relation("ReturnedStockLine", fields: [tenantId, companyId, originalLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  returnedLines StockDocumentLine[] @relation("ReturnedStockLine")
+  quantity Decimal @db.Decimal(21, 6)
+  unitId String @db.Uuid
+  unit CatalogUnit @relation(fields: [tenantId, companyId, unitId], references: [tenantId, companyId, id], onDelete: Restrict)
+  baseQuantity Decimal @db.Decimal(21, 6)
+  inboundValue Decimal? @db.Decimal(20, 4)
+  traceInputs Json @default("[]")
+  movement StockMovement?
+  purchaseReceiptLine PurchaseReceiptLine? @relation("ReceivingPurchaseLine")
+  purchaseReturnLine PurchaseReturnLine? @relation("ReturnPurchaseLine")
+  salesShipmentLine SalesShipmentLine?
+  originalCostLayers StockCostLayer[] @relation("StockLayerOrigin")
+  createdCostLayers StockCostLayer[] @relation("StockLayerCreation")
+  costAllocations StockCostAllocation[]
+  traceMovements StockTraceMovement[] @relation("StockTraceLine")
+  traceOrigins StockTraceMovement[] @relation("StockTraceOrigin")
+  @@unique([tenantId, companyId, documentId, position])
+  @@index([tenantId, companyId, originalLineId])
+  @@index([tenantId, companyId, productId])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockTraceCode {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(64)
+  expiresOn DateTime? @db.Date
+  movements StockTraceMovement[]
+  @@unique([tenantId, companyId, productId, code])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockTraceMovement {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  codeId String @db.Uuid
+  traceCode StockTraceCode @relation(fields: [tenantId, companyId, codeId], references: [tenantId, companyId, id], onDelete: Restrict)
+  lineId String @db.Uuid
+  line StockDocumentLine @relation("StockTraceLine", fields: [tenantId, companyId, lineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  originLineId String @db.Uuid
+  origin StockDocumentLine @relation("StockTraceOrigin", fields: [tenantId, companyId, originLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  sourceId String? @db.Uuid
+  source StockLocation? @relation("StockTraceSource", fields: [tenantId, companyId, sourceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  destinationId String? @db.Uuid
+  destination StockLocation? @relation("StockTraceDestination", fields: [tenantId, companyId, destinationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  returnOfId String? @db.Uuid
+  returnOf StockTraceMovement? @relation("StockTraceReturn", fields: [tenantId, companyId, returnOfId], references: [tenantId, companyId, id], onDelete: Restrict)
+  returns StockTraceMovement[] @relation("StockTraceReturn")
+  position Int
+  quantity Decimal @db.Decimal(21, 6)
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, lineId, position], map: "stock_trace_movement_position_key")
+  @@index([tenantId, companyId, codeId, sourceId], map: "stock_trace_movement_source_idx")
+  @@index([tenantId, companyId, codeId, destinationId], map: "stock_trace_movement_dest_idx")
+  @@index([tenantId, companyId, returnOfId], map: "stock_trace_movement_return_idx")
+}
+
+model StockMovement {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  lineId String @db.Uuid
+  line StockDocumentLine @relation(fields: [tenantId, companyId, lineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  baseQuantity Decimal @db.Decimal(21, 6)
+  value Decimal @db.Decimal(20, 4)
+  date DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([tenantId, companyId, lineId])
+  @@index([tenantId, companyId, date, id])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockCostLayer {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  originLineId String @db.Uuid
+  origin StockDocumentLine @relation("StockLayerOrigin", fields: [tenantId, companyId, originLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  createdLineId String @db.Uuid
+  createdBy StockDocumentLine @relation("StockLayerCreation", fields: [tenantId, companyId, createdLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  receivedAt DateTime @db.Date
+  receivedSequence BigInt
+  remainingQuantity Decimal @db.Decimal(21, 6)
+  remainingValue Decimal @db.Decimal(20, 4)
+  allocations StockCostAllocation[]
+  @@unique([tenantId, companyId, id])
+  @@index([tenantId, companyId, productId, locationId, receivedAt, receivedSequence], map: "stock_cost_layer_fifo_lookup_idx")
+  @@index([tenantId, companyId, createdLineId])
+}
+
+model StockCostAllocation {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  lineId String @db.Uuid
+  line StockDocumentLine @relation(fields: [tenantId, companyId, lineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  layerId String @db.Uuid
+  layer StockCostLayer @relation(fields: [tenantId, companyId, layerId], references: [tenantId, companyId, id], onDelete: Restrict)
+  returnedFromId String? @db.Uuid
+  returnedFrom StockCostAllocation? @relation("StockReturnedAllocation", fields: [tenantId, companyId, returnedFromId], references: [tenantId, companyId, id], onDelete: Restrict)
+  returns StockCostAllocation[] @relation("StockReturnedAllocation")
+  quantity Decimal @db.Decimal(21, 6)
+  value Decimal @db.Decimal(20, 4)
+  position Int
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, lineId, position], map: "stock_cost_allocation_line_position_key")
+  @@index([tenantId, companyId, returnedFromId], map: "stock_cost_allocation_return_idx")
+}
+
+model StockCount {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  date DateTime @db.Date
+  reference String @db.VarChar(80)
+  counted Decimal @db.Decimal(21, 6)
+  expected Decimal @db.Decimal(21, 6)
+  variance Decimal @db.Decimal(21, 6)
+  documentId String? @db.Uuid
+  document StockDocument? @relation(fields: [tenantId, companyId, documentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, documentId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, date])
+}
+
+model StockReorderRule {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  minimum Decimal @db.Decimal(21, 6)
+  target Decimal @db.Decimal(21, 6)
+  active Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  alerts StockLowAlert[]
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, productId, locationId])
+}
+
+enum PurchaseDecision {
+  draft
+  submitted
+  approved
+  rejected
+  cancelled
+  closed
+}
+
+enum SupplierQuoteStatus {
+  requested
+  received
+  selected
+  declined
+  cancelled
+}
+
+enum VendorBillKind {
+  bill
+  debitNote
+}
+
+model SupplierPrice {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  supplierId String @db.Uuid
+  productId String @db.Uuid
+  unitId String @db.Uuid
+  currency String @db.Char(3)
+  effectiveFrom DateTime @db.Date
+  effectiveThrough DateTime? @db.Date
+  unitPrice Decimal @db.Decimal(19, 4)
+  supplier TradeContact @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict)
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  unit CatalogUnit @relation(fields: [tenantId, companyId, unitId], references: [tenantId, companyId, id], onDelete: Restrict)
+  @@unique([tenantId, companyId, supplierId, productId, unitId, currency, effectiveFrom], map: "SupplierPrice_effective_key")
+}
+
+enum SalesDocumentKind {
+  quote
+  order
+}
+
+enum SalesDocumentStatus {
+  draft
+  sent
+  accepted
+  converted
+  submitted
+  cancelled
+  approved
+}
+
+model SalesDocument {
+  commerceOrders CommerceOrder[]
+  posReceipts PosReceipt[]
+  crmQuoteConversion CrmQuoteConversion?
+  representativeOperations RepresentativeOperation[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  kind SalesDocumentKind
+  status SalesDocumentStatus @default(draft)
+  customerId String @db.Uuid
+  customer TradeContact @relation(fields: [tenantId, companyId, customerId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quoteId String? @db.Uuid
+  quote SalesDocument? @relation("SalesQuoteConversion", fields: [tenantId, companyId, quoteId], references: [tenantId, companyId, id], onDelete: Restrict)
+  order SalesDocument? @relation("SalesQuoteConversion")
+  priceListId String? @db.Uuid
+  priceList CatalogPriceList? @relation(fields: [tenantId, companyId, priceListId], references: [tenantId, companyId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  date DateTime @db.Date
+  validThrough DateTime? @db.Date
+  currency String @db.Char(3)
+  customerName String @db.VarChar(160)
+  customerTaxNumber String? @db.VarChar(64)
+  paymentDays Int
+  approvedDate DateTime? @db.Date
+  approvedBaseTotal Decimal? @db.Decimal(20, 4)
+  notes String? @db.VarChar(500)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  lines SalesLine[]
+  events SalesDocumentEvent[]
+  shipments SalesShipment[]
+  invoices SalesInvoice[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, number])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, quoteId])
+  @@index([tenantId, companyId, kind, date])
+  @@index([tenantId, companyId, customerId, status])
+}
+
+model SalesLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  documentId String @db.Uuid
+  document SalesDocument @relation(fields: [tenantId, companyId, documentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  unitId String @db.Uuid
+  unit CatalogUnit @relation(fields: [tenantId, companyId, unitId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reservationId String? @db.Uuid
+  reservation StockReservation? @relation(fields: [tenantId, companyId, reservationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  position Int
+  quantity Decimal @db.Decimal(21, 6)
+  baseFactor Decimal @db.Decimal(19, 8)
+  unitPrice Decimal @db.Decimal(19, 4)
+  discountPercent Decimal @db.Decimal(7, 4)
+  taxPercent Decimal @db.Decimal(7, 4)
+  taxInclusive Boolean
+  snapshotName String @db.VarChar(160)
+  snapshotSku String @db.VarChar(40)
+  snapshotUnit String @db.VarChar(20)
+  snapshotKind CatalogProductKind
+  net Decimal @db.Decimal(20, 4)
+  tax Decimal @db.Decimal(20, 4)
+  total Decimal @db.Decimal(20, 4)
+  shipmentLines SalesShipmentLine[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, documentId, position])
+  @@unique([tenantId, companyId, reservationId])
+}
+
+model SalesDocumentEvent {
+  id BigInt @id @default(autoincrement())
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  documentId String @db.Uuid
+  document SalesDocument @relation(fields: [tenantId, companyId, documentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  previousStatus SalesDocumentStatus?
+  status SalesDocumentStatus
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([tenantId, companyId, documentId, id])
+}
+
+enum SalesShipmentKind {
+  delivery
+  returnGoods
+}
+
+model SalesShipment {
+  posReceipts PosReceipt[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  orderId String @db.Uuid
+  order SalesDocument @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  stockDocumentId String? @db.Uuid
+  stockDocument StockDocument? @relation(fields: [tenantId, companyId, stockDocumentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  kind SalesShipmentKind
+  number String @db.VarChar(40)
+  date DateTime @db.Date
+  reference String @db.VarChar(80)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  lines SalesShipmentLine[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, stockDocumentId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, number])
+  @@index([tenantId, companyId, orderId, kind])
+}
+
+model SalesShipmentLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  shipmentId String @db.Uuid
+  shipment SalesShipment @relation(fields: [tenantId, companyId, shipmentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  orderLineId String @db.Uuid
+  orderLine SalesLine @relation(fields: [tenantId, companyId, orderLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  originalLineId String? @db.Uuid
+  originalLine SalesShipmentLine? @relation("SalesReturnChain", fields: [tenantId, companyId, originalLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  returnedLines SalesShipmentLine[] @relation("SalesReturnChain")
+  stockLineId String? @db.Uuid
+  stockLine StockDocumentLine? @relation(fields: [tenantId, companyId, stockLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(21, 6)
+  invoiceLines SalesInvoiceLine[] @relation("SalesBilledDelivery")
+  creditLines SalesInvoiceLine[] @relation("SalesCreditedReturn")
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, stockLineId])
+  @@index([tenantId, companyId, orderLineId])
+  @@index([tenantId, companyId, originalLineId])
+}
+
+enum SalesInvoiceKind {
+  invoice
+  creditNote
+}
+
+model SalesInvoice {
+  paymentRequests PaymentRequest[]
+  posReceipt PosReceipt?
+  representativeOperations RepresentativeOperation[]
+  treasuryAllocations TreasuryAllocation[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  orderId String @db.Uuid
+  order SalesDocument @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  originalInvoiceId String? @db.Uuid
+  originalInvoice SalesInvoice? @relation("SalesCreditChain", fields: [tenantId, companyId, originalInvoiceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  creditNotes SalesInvoice[] @relation("SalesCreditChain")
+  ledgerEntryId String? @db.Uuid
+  ledgerEntry LedgerEntry? @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  kind SalesInvoiceKind
+  number String @db.VarChar(40)
+  date DateTime @db.Date
+  dueDate DateTime @db.Date
+  reference String @db.VarChar(80)
+  currency String @db.Char(3)
+  rate Decimal @db.Decimal(20, 10)
+  rateDate DateTime @db.Date
+  rateSource String @db.VarChar(80)
+  net Decimal @db.Decimal(20, 4)
+  tax Decimal @db.Decimal(20, 4)
+  total Decimal @db.Decimal(20, 4)
+  baseTotal Decimal @db.Decimal(20, 4)
+  receivableAccountId String? @db.Uuid
+  receivableAccount LedgerAccount? @relation("InvoiceReceivable", fields: [tenantId, companyId, receivableAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  lines SalesInvoiceLine[]
+  commission SalesCommission?
+  eInvoices SalesEInvoiceSubmission[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@unique([tenantId, companyId, number])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, orderId])
+  @@index([tenantId, companyId, originalInvoiceId])
+}
+
+model SalesInvoiceLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  invoiceId String @db.Uuid
+  invoice SalesInvoice @relation(fields: [tenantId, companyId, invoiceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  deliveryLineId String @db.Uuid
+  deliveryLine SalesShipmentLine @relation("SalesBilledDelivery", fields: [tenantId, companyId, deliveryLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  returnLineId String? @db.Uuid
+  returnLine SalesShipmentLine? @relation("SalesCreditedReturn", fields: [tenantId, companyId, returnLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  originalLineId String? @db.Uuid
+  originalLine SalesInvoiceLine? @relation("SalesLineCreditChain", fields: [tenantId, companyId, originalLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  creditedLines SalesInvoiceLine[] @relation("SalesLineCreditChain")
+  quantity Decimal @db.Decimal(21, 6)
+  net Decimal @db.Decimal(20, 4)
+  tax Decimal @db.Decimal(20, 4)
+  baseNet Decimal @db.Decimal(20, 4)
+  baseTax Decimal @db.Decimal(20, 4)
+  revenueAccountId String? @db.Uuid
+  revenueAccount LedgerAccount? @relation("InvoiceRevenue", fields: [tenantId, companyId, revenueAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  taxAccountId String? @db.Uuid
+  taxAccount LedgerAccount? @relation("InvoiceOutputTax", fields: [tenantId, companyId, taxAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, invoiceId, deliveryLineId])
+  @@index([tenantId, companyId, deliveryLineId])
+  @@index([tenantId, companyId, originalLineId])
+  @@index([tenantId, companyId, returnLineId])
+}
+
+model SalesCustomerPrice {
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  customerId String @db.Uuid
+  customer TradeContact @relation(fields: [tenantId, companyId, customerId], references: [tenantId, companyId, id], onDelete: Restrict)
+  priceListId String? @db.Uuid
+  priceList CatalogPriceList? @relation(fields: [tenantId, companyId, priceListId], references: [tenantId, companyId, id], onDelete: Restrict)
+  updatedById String @db.Uuid
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([tenantId, companyId, customerId])
+}
+
+model SalesCommissionRate {
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  actorId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  percent Decimal @db.Decimal(7, 4)
+  updatedById String @db.Uuid
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([tenantId, companyId, actorId])
+}
+
+model SalesCommission {
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  invoiceId String @db.Uuid
+  invoice SalesInvoice @relation(fields: [tenantId, companyId, invoiceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  percent Decimal @db.Decimal(7, 4)
+  baseNet Decimal @db.Decimal(20, 4)
+  amount Decimal @db.Decimal(20, 4)
+  @@id([tenantId, companyId, invoiceId])
+  @@index([tenantId, companyId, actorId])
+}
+
+enum SalesEInvoiceState {
+  queued
+  sending
+  submitted
+  valid
+  rejected
+  review
+}
+
+model EtaWorkerScope {
+  login String @id @db.VarChar(63)
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  mode String
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  @@index([tenantId, companyId])
+}
+
+model SalesEInvoiceSubmission {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  invoiceId String @db.Uuid
+  invoice SalesInvoice @relation(fields: [tenantId, companyId, invoiceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  provider String @db.VarChar(12)
+  mode String @db.VarChar(12)
+  state SalesEInvoiceState @default(queued)
+  signedDocument String
+  submittedById String @db.Uuid
+  submittedAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+  nextAttemptAt DateTime @default(now()) @db.Timestamptz(3)
+  attempts Int @default(0)
+  leaseToken String? @db.Uuid
+  leaseUntil DateTime? @db.Timestamptz(3)
+  submissionId String? @db.VarChar(64)
+  documentId String? @db.VarChar(64)
+  reason String? @db.VarChar(64)
+  @@unique([tenantId, companyId, invoiceId, mode])
+  @@unique([tenantId, companyId, provider, mode, documentId])
+  @@index([tenantId, companyId, provider, mode, state, nextAttemptAt])
+}
+
+model PosTerminal {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  cashAccountId String @db.Uuid
+  cashAccount TreasuryAccount @relation(fields: [tenantId, companyId, cashAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  customerId String @db.Uuid
+  customer TradeContact @relation(fields: [tenantId, companyId, customerId], references: [tenantId, companyId, id], onDelete: Restrict)
+  priceListId String @db.Uuid
+  priceList CatalogPriceList @relation(fields: [tenantId, companyId, priceListId], references: [tenantId, companyId, id], onDelete: Restrict)
+  salesJournalId String @db.Uuid
+  salesJournal LedgerJournal @relation(fields: [tenantId, companyId, salesJournalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  active Boolean @default(true)
+  shifts PosShift[]
+  tenderChannels PosTenderChannel[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, branchId, id], map: "pos_terminal_scoped_branch_key")
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, cashAccountId])
+}
+
+model PosShift {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  terminalId String @db.Uuid
+  terminal PosTerminal @relation(fields: [tenantId, companyId, branchId, terminalId], references: [tenantId, companyId, branchId, id], onDelete: Restrict)
+  openedById String @db.Uuid
+  openedBy AuthIdentity @relation("PosShiftOpener", fields: [openedById], references: [id], onDelete: Restrict)
+  openedAt DateTime @default(now()) @db.Timestamptz(3)
+  openingCash Decimal @db.Decimal(20, 4)
+  openingBookCash Decimal @db.Decimal(20, 4)
+  closedById String? @db.Uuid
+  closedBy AuthIdentity? @relation("PosShiftCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  closedAt DateTime? @db.Timestamptz(3)
+  countedCash Decimal? @db.Decimal(20, 4)
+  expectedCash Decimal? @db.Decimal(20, 4)
+  discrepancyNote String? @db.VarChar(250)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, terminalId, openedAt])
+  receipts PosReceipt[]
+  @@unique([tenantId, companyId, branchId, id], map: "pos_shift_scoped_branch_key")
+}
+
+model PosTenderChannel {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  terminalId String @db.Uuid
+  terminal PosTerminal @relation(fields: [tenantId, companyId, branchId, terminalId], references: [tenantId, companyId, branchId, id], onDelete: Restrict)
+  accountId String @db.Uuid
+  account TreasuryAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  methodId String @db.Uuid
+  method TreasuryMethod @relation(fields: [tenantId, companyId, methodId], references: [tenantId, companyId, id], onDelete: Restrict)
+  journalId String @db.Uuid
+  journal LedgerJournal @relation(fields: [tenantId, companyId, journalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  active Boolean @default(true)
+  payments PosReceiptPayment[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, terminalId, methodId])
+}
+
+model PosReceipt {
+  gatewayConnectionId String? @db.Uuid
+  gatewayConnection PaymentConnection? @relation(fields: [tenantId, companyId, gatewayConnectionId], references: [tenantId, companyId, id], onDelete: Restrict)
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  shiftId String @db.Uuid
+  shift PosShift @relation(fields: [tenantId, companyId, branchId, shiftId], references: [tenantId, companyId, branchId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  originalId String? @db.Uuid
+  original PosReceipt? @relation("PosReceiptRefund", fields: [tenantId, companyId, originalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  refund PosReceipt? @relation("PosReceiptRefund")
+  orderId String? @db.Uuid
+  order SalesDocument? @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  shipmentId String? @db.Uuid
+  shipment SalesShipment? @relation(fields: [tenantId, companyId, shipmentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  invoiceId String? @db.Uuid
+  invoice SalesInvoice? @relation(fields: [tenantId, companyId, invoiceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  date DateTime @db.Date
+  currency String @db.Char(3)
+  amount Decimal? @db.Decimal(20,4)
+  postedAt DateTime? @db.Timestamptz(3)
+  postingXid String? @db.VarChar(24)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  payments PosReceiptPayment[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, originalId])
+  @@unique([tenantId, companyId, invoiceId])
+  @@index([tenantId, companyId, orderId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, number])
+  @@index([tenantId, companyId, branchId, date])
+}
+
+model PosReceiptPayment {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  receiptId String @db.Uuid
+  receipt PosReceipt @relation(fields: [tenantId, companyId, receiptId], references: [tenantId, companyId, id], onDelete: Restrict)
+  channelId String @db.Uuid
+  channel PosTenderChannel @relation(fields: [tenantId, companyId, channelId], references: [tenantId, companyId, id], onDelete: Restrict)
+  settlementId String @db.Uuid
+  settlement TreasurySettlement @relation(fields: [tenantId, companyId, settlementId], references: [tenantId, companyId, id], onDelete: Restrict)
+  amount Decimal @db.Decimal(20,4)
+  reference String? @db.VarChar(80)
+  @@unique([tenantId, companyId, settlementId])
+  @@unique([tenantId, companyId, receiptId, channelId])
+}
+
+enum CrmLeadStatus {
+  new
+  qualified
+  disqualified
+  converted
+}
+
+enum CrmStageOutcome {
+  open
+  won
+  lost
+}
+
+enum CrmActivityKind {
+  call
+  meeting
+  task
+  note
+}
+
+model CrmSource {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId,companyId], references: [tenantId,id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(120)
+  active Boolean @default(true)
+  leads CrmLead[]
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,code])
+}
+
+model CrmSegment {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId,companyId], references: [tenantId,id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(120)
+  active Boolean @default(true)
+  members CrmLeadSegment[]
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,code])
+}
+
+model CrmPipeline {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId,companyId], references: [tenantId,id], onDelete: Restrict)
+  code String @db.VarChar(32)
+  name String @db.VarChar(120)
+  active Boolean @default(true)
+  stages CrmStage[]
+  opportunities CrmOpportunity[]
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,code])
+}
+
+model CrmStage {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  pipelineId String @db.Uuid
+  pipeline CrmPipeline @relation(fields: [tenantId,companyId,pipelineId], references: [tenantId,companyId,id], onDelete: Restrict)
+  name String @db.VarChar(120)
+  position Int
+  probability Decimal @db.Decimal(7,4)
+  outcome CrmStageOutcome
+  opportunities CrmOpportunity[]
+  @@unique([tenantId,companyId,pipelineId,id])
+  @@unique([tenantId,companyId,pipelineId,position])
+}
+
+model CrmLead {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId,companyId,branchId], references: [tenantId,companyId,id], onDelete: Restrict)
+  assignedToId String @db.Uuid
+  assignedTo AuthIdentity @relation("CrmLeadAssignment", fields: [assignedToId], references: [id], onDelete: Restrict)
+  sourceId String? @db.Uuid
+  source CrmSource? @relation(fields: [tenantId,companyId,sourceId], references: [tenantId,companyId,id], onDelete: Restrict)
+  contactId String? @db.Uuid
+  contact TradeContact? @relation(fields: [tenantId,companyId,contactId], references: [tenantId,companyId,id], onDelete: Restrict)
+  name String @db.VarChar(160)
+  companyName String? @db.VarChar(160)
+  email String? @db.VarChar(254)
+  phone String? @db.VarChar(32)
+  taxNumber String? @db.VarChar(64)
+  status CrmLeadStatus @default(new)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  convertedAt DateTime? @db.Timestamptz(3)
+  segments CrmLeadSegment[]
+  opportunities CrmOpportunity[]
+  activities CrmActivity[]
+  events CrmEvent[]
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,branchId,id], map: "crm_lead_scoped_branch_key")
+  @@index([tenantId,companyId,branchId,status,createdAt])
+}
+
+model CrmLeadSegment {
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  leadId String @db.Uuid
+  lead CrmLead @relation(fields: [tenantId,companyId,leadId], references: [tenantId,companyId,id], onDelete: Restrict)
+  segmentId String @db.Uuid
+  segment CrmSegment @relation(fields: [tenantId,companyId,segmentId], references: [tenantId,companyId,id], onDelete: Restrict)
+  @@id([tenantId,companyId,leadId,segmentId])
+  @@index([tenantId,companyId,segmentId])
+}
+
+model CrmOpportunity {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId,companyId,branchId], references: [tenantId,companyId,id], onDelete: Restrict)
+  assignedToId String @db.Uuid
+  assignedTo AuthIdentity @relation("CrmOpportunityAssignment", fields: [assignedToId], references: [id], onDelete: Restrict)
+  leadId String? @db.Uuid
+  lead CrmLead? @relation(fields: [tenantId,companyId,branchId,leadId], references: [tenantId,companyId,branchId,id], onDelete: Restrict)
+  contactId String? @db.Uuid
+  contact TradeContact? @relation(fields: [tenantId,companyId,contactId], references: [tenantId,companyId,id], onDelete: Restrict)
+  pipelineId String @db.Uuid
+  pipeline CrmPipeline @relation(fields: [tenantId,companyId,pipelineId], references: [tenantId,companyId,id], onDelete: Restrict)
+  stageId String @db.Uuid
+  stage CrmStage @relation(fields: [tenantId,companyId,pipelineId,stageId], references: [tenantId,companyId,pipelineId,id], onDelete: Restrict)
+  title String @db.VarChar(160)
+  expectedAmount Decimal @db.Decimal(20,4)
+  currency String @db.Char(3)
+  expectedClose DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  activities CrmActivity[]
+  events CrmEvent[]
+  quotation CrmQuoteConversion?
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,branchId,id], map: "crm_opportunity_scoped_branch_key")
+  @@index([tenantId,companyId,branchId,expectedClose])
+}
+
+model CrmActivity {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  leadId String? @db.Uuid
+  lead CrmLead? @relation(fields: [tenantId,companyId,branchId,leadId], references: [tenantId,companyId,branchId,id], onDelete: Restrict)
+  opportunityId String? @db.Uuid
+  opportunity CrmOpportunity? @relation(fields: [tenantId,companyId,branchId,opportunityId], references: [tenantId,companyId,branchId,id], onDelete: Restrict)
+  assignedToId String @db.Uuid
+  assignedTo AuthIdentity @relation("CrmActivityAssignment", fields: [assignedToId], references: [id], onDelete: Restrict)
+  createdById String @db.Uuid
+  createdBy AuthIdentity @relation("CrmActivityCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  completedById String? @db.Uuid
+  completedBy AuthIdentity? @relation("CrmActivityCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  kind CrmActivityKind
+  subject String @db.VarChar(160)
+  body String? @db.VarChar(2000)
+  dueAt DateTime? @db.Timestamptz(3)
+  remindAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([tenantId,companyId,id])
+  @@index([tenantId,companyId,assignedToId,completedAt,remindAt])
+}
+
+model CrmEvent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  leadId String? @db.Uuid
+  lead CrmLead? @relation(fields: [tenantId,companyId,branchId,leadId], references: [tenantId,companyId,branchId,id], onDelete: Restrict)
+  opportunityId String? @db.Uuid
+  opportunity CrmOpportunity? @relation(fields: [tenantId,companyId,branchId,opportunityId], references: [tenantId,companyId,branchId,id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  event String @db.VarChar(40)
+  detail String? @db.VarChar(160)
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([tenantId,companyId,leadId,at])
+  @@index([tenantId,companyId,opportunityId,at])
+}
+
+model CrmQuoteConversion {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  opportunityId String @db.Uuid
+  opportunity CrmOpportunity @relation(fields: [tenantId,companyId,branchId,opportunityId], references: [tenantId,companyId,branchId,id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  quoteId String? @db.Uuid
+  quote SalesDocument? @relation(fields: [tenantId,companyId,quoteId], references: [tenantId,companyId,id], onDelete: Restrict)
+  postingXid String? @db.VarChar(24)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  @@unique([tenantId,companyId,branchId,opportunityId], map: "crm_one_opportunity_quote_key")
+  @@unique([tenantId,companyId,idempotencyKey])
+  @@unique([tenantId,companyId,quoteId])
+}
+
+enum RepresentativeOperationKind {
+  order
+  invoice
+  collection
+}
+
+enum RepresentativeVisitStatus {
+  scheduled
+  completed
+  cancelled
+}
+
+model RepresentativeProfile {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  branchId String @db.Uuid
+  branch OrgBranch @relation(fields: [tenantId,companyId,branchId], references: [tenantId,companyId,id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId,companyId,locationId], references: [tenantId,companyId,id], onDelete: Restrict)
+  invoiceJournalId String? @db.Uuid
+  invoiceJournal LedgerJournal? @relation("RepresentativeInvoiceJournal", fields: [tenantId,companyId,invoiceJournalId], references: [tenantId,companyId,id], onDelete: Restrict)
+  cashAccountId String? @db.Uuid
+  cashAccount TreasuryAccount? @relation(fields: [tenantId,companyId,cashAccountId], references: [tenantId,companyId,id], onDelete: Restrict)
+  cashMethodId String? @db.Uuid
+  cashMethod TreasuryMethod? @relation(fields: [tenantId,companyId,cashMethodId], references: [tenantId,companyId,id], onDelete: Restrict)
+  cashJournalId String? @db.Uuid
+  cashJournal LedgerJournal? @relation("RepresentativeCashJournal", fields: [tenantId,companyId,cashJournalId], references: [tenantId,companyId,id], onDelete: Restrict)
+  active Boolean @default(true)
+  customers RepresentativeCustomer[]
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,branchId,actorId], map: "rep_profile_scoped_actor_key")
+  @@unique([tenantId,companyId,code])
+}
+
+model RepresentativeCustomer {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  profileId String @db.Uuid
+  profile RepresentativeProfile @relation(fields: [tenantId,companyId,profileId], references: [tenantId,companyId,id], onDelete: Restrict)
+  contactId String @db.Uuid
+  contact TradeContact @relation(fields: [tenantId,companyId,contactId], references: [tenantId,companyId,id], onDelete: Restrict)
+  priceListId String @db.Uuid
+  priceList CatalogPriceList @relation(fields: [tenantId,companyId,priceListId], references: [tenantId,companyId,id], onDelete: Restrict)
+  active Boolean @default(true)
+  assignedAt DateTime @default(now()) @db.Timestamptz(3)
+  visits RepresentativeVisit[]
+  operations RepresentativeOperation[]
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,profileId,contactId], map: "rep_assignment_unique_customer")
+}
+
+model RepresentativeVisit {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  assignmentId String @db.Uuid
+  assignment RepresentativeCustomer @relation(fields: [tenantId,companyId,assignmentId], references: [tenantId,companyId,id], onDelete: Restrict)
+  scheduledAt DateTime @db.Timestamptz(3)
+  subject String @db.VarChar(160)
+  notes String? @db.VarChar(1000)
+  status RepresentativeVisitStatus @default(scheduled)
+  finishedAt DateTime? @db.Timestamptz(3)
+  latitude Decimal? @db.Decimal(9,6)
+  longitude Decimal? @db.Decimal(9,6)
+  accuracy Decimal? @db.Decimal(12,2)
+  @@unique([tenantId,companyId,id])
+  @@index([tenantId,companyId,assignmentId,scheduledAt], map: "rep_visit_schedule_idx")
+}
+
+model RepresentativeOperation {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  assignmentId String @db.Uuid
+  assignment RepresentativeCustomer @relation(fields: [tenantId,companyId,assignmentId], references: [tenantId,companyId,id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  kind RepresentativeOperationKind
+  number String? @db.VarChar(40)
+  date DateTime @db.Date
+  amount Decimal? @db.Decimal(20,4)
+  currency String @db.Char(3)
+  orderId String? @db.Uuid
+  order SalesDocument? @relation(fields: [tenantId,companyId,orderId], references: [tenantId,companyId,id], onDelete: Restrict)
+  invoiceId String? @db.Uuid
+  invoice SalesInvoice? @relation(fields: [tenantId,companyId,invoiceId], references: [tenantId,companyId,id], onDelete: Restrict)
+  settlementId String? @db.Uuid
+  settlement TreasurySettlement? @relation(fields: [tenantId,companyId,settlementId], references: [tenantId,companyId,id], onDelete: Restrict)
+  postingXid String? @db.VarChar(24)
+  postedAt DateTime? @db.Timestamptz(3)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  @@unique([tenantId,companyId,id])
+  @@unique([tenantId,companyId,idempotencyKey])
+  @@index([tenantId,companyId,assignmentId,date], map: "rep_operation_history_idx")
+  @@index([tenantId,companyId,orderId], map: "rep_operation_order_idx")
+}
+
+enum TreasuryAccountKind {
+  cash
+  bank
+}
+
+enum TreasuryMethodKind {
+  cash
+  bankTransfer
+  cheque
+  card
+}
+
+model TreasuryAccount {
+  paymentConnections PaymentConnection[]
+  posTerminals PosTerminal[]
+  posTenderChannels PosTenderChannel[]
+  representativeProfiles RepresentativeProfile[]
+  reconciliations TreasuryReconciliation[]
+  cashClosings TreasuryCashClose[]
+  settlements TreasurySettlement[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  kind TreasuryAccountKind
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  ledgerAccountId String @db.Uuid
+  ledgerAccount LedgerAccount @relation(fields: [tenantId, companyId, ledgerAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  branchId String? @db.Uuid
+  branch OrgBranch? @relation(fields: [tenantId, companyId, branchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  active Boolean @default(true)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  outgoing TreasuryTransfer[] @relation("TreasuryTransferSource")
+  incoming TreasuryTransfer[] @relation("TreasuryTransferDestination")
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+  @@unique([tenantId, companyId, ledgerAccountId])
+}
+
+model TreasuryMethod {
+  paymentConnections PaymentConnection[]
+  posTenderChannels PosTenderChannel[]
+  representativeProfiles RepresentativeProfile[]
+  settlements TreasurySettlement[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  kind TreasuryMethodKind
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  active Boolean @default(true)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  transfers TreasuryTransfer[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model TreasuryTransfer {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  sourceId String @db.Uuid
+  source TreasuryAccount @relation("TreasuryTransferSource", fields: [tenantId, companyId, sourceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  destinationId String @db.Uuid
+  destination TreasuryAccount @relation("TreasuryTransferDestination", fields: [tenantId, companyId, destinationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  methodId String @db.Uuid
+  method TreasuryMethod @relation(fields: [tenantId, companyId, methodId], references: [tenantId, companyId, id], onDelete: Restrict)
+  ledgerEntryId String @db.Uuid
+  ledgerEntry LedgerEntry @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reversesId String? @db.Uuid
+  reverses TreasuryTransfer? @relation("TreasuryTransferReversal", fields: [tenantId, companyId, reversesId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reversal TreasuryTransfer? @relation("TreasuryTransferReversal")
+  number String @db.VarChar(40)
+  date DateTime @db.Date
+  reference String @db.VarChar(120)
+  currency String @db.Char(3)
+  amount Decimal @db.Decimal(20, 4)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@unique([tenantId, companyId, reversesId])
+  @@unique([tenantId, companyId, number])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, date])
+}
+
+enum TreasurySettlementKind {
+  collection
+  payment
+  expense
+  receipt
+  payroll
+  employeeLoan
+  customerRefund
+}
+
+model TreasurySettlement {
+  gatewayCollection PaymentRequest?
+  gatewayRefund PaymentRefund?
+  projectFinance ProjectFinance?
+  hrLoan HrLoan? @relation("HrLoanSettlement")
+  hrPayrollRun HrPayrollRun? @relation("HrPayrollSettlement")
+  posPayment PosReceiptPayment?
+  representativeOperations RepresentativeOperation[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  kind TreasurySettlementKind
+  accountId String @db.Uuid
+  account TreasuryAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  methodId String @db.Uuid
+  method TreasuryMethod @relation(fields: [tenantId, companyId, methodId], references: [tenantId, companyId, id], onDelete: Restrict)
+  contactId String? @db.Uuid
+  contact TradeContact? @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict)
+  offsetAccountId String? @db.Uuid
+  offsetAccount LedgerAccount? @relation(fields: [tenantId, companyId, offsetAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  ledgerEntryId String @db.Uuid
+  ledgerEntry LedgerEntry @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reversesId String? @db.Uuid
+  reverses TreasurySettlement? @relation("TreasurySettlementReversal", fields: [tenantId, companyId, reversesId], references: [tenantId, companyId, id], onDelete: Restrict)
+  reversal TreasurySettlement? @relation("TreasurySettlementReversal")
+  number String @db.VarChar(40)
+  date DateTime @db.Date
+  reference String @db.VarChar(120)
+  currency String @db.Char(3)
+  amount Decimal @db.Decimal(20, 4)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  allocations TreasuryAllocation[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@unique([tenantId, companyId, reversesId])
+  @@unique([tenantId, companyId, number])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, date])
+}
+
+enum PaymentProvider {
+  stripe
+  paymob
+}
+
+enum PaymentProviderMode {
+  test
+  live
+}
+
+enum PaymentRequestStatus {
+  creating
+  review
+  open
+  paid
+  expired
+  rejected
+}
+
+enum PaymentRefundStatus {
+  submitting
+  review
+  pending
+  succeeded
+  failed
+}
+
+model PaymentConnection {
+  posReceipts PosReceipt[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  code String @db.VarChar(24)
+  name String @db.VarChar(120)
+  provider PaymentProvider
+  mode PaymentProviderMode
+  active Boolean @default(true)
+  credential String
+  version Int @default(1)
+  accountId String @db.Uuid
+  account TreasuryAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  methodId String @db.Uuid
+  method TreasuryMethod @relation(fields: [tenantId, companyId, methodId], references: [tenantId, companyId, id], onDelete: Restrict)
+  journalId String @db.Uuid
+  journal LedgerJournal @relation(fields: [tenantId, companyId, journalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  actorId String @db.Uuid
+  requests PaymentRequest[]
+  events PaymentEvent[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, code])
+}
+
+model PaymentRequest {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  connectionId String @db.Uuid
+  connection PaymentConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict)
+  invoiceId String @db.Uuid
+  invoice SalesInvoice @relation(fields: [tenantId, companyId, invoiceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  invoiceNumber String @db.VarChar(40)
+  status PaymentRequestStatus @default(creating)
+  currency String @db.Char(3)
+  amountMinor Int
+  fractionDigits Int @db.SmallInt
+  providerOrder String? @db.VarChar(256)
+  providerTransaction String? @db.VarChar(256)
+  checkoutLink String?
+  settlementId String? @db.Uuid
+  settlement TreasurySettlement? @relation(fields: [tenantId, companyId, settlementId], references: [tenantId, companyId, id], onDelete: Restrict)
+  errorCode String? @db.VarChar(32)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  refunds PaymentRefund[]
+  events PaymentEvent[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, settlementId])
+  @@unique([connectionId, providerOrder])
+  @@unique([connectionId, providerTransaction])
+  @@index([tenantId, companyId, invoiceId])
+}
+
+model PaymentRefund {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  requestId String @db.Uuid
+  request PaymentRequest @relation(fields: [tenantId, companyId, requestId], references: [tenantId, companyId, id], onDelete: Restrict)
+  status PaymentRefundStatus @default(submitting)
+  amountMinor Int
+  providerRefund String? @db.VarChar(256)
+  settlementId String? @db.Uuid
+  settlement TreasurySettlement? @relation(fields: [tenantId, companyId, settlementId], references: [tenantId, companyId, id], onDelete: Restrict)
+  errorCode String? @db.VarChar(32)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, settlementId])
+  @@unique([requestId, providerRefund])
+  @@index([tenantId, companyId, requestId])
+}
+
+model PaymentEvent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  connectionId String @db.Uuid
+  connection PaymentConnection @relation(fields: [tenantId, companyId, connectionId], references: [tenantId, companyId, id], onDelete: Restrict)
+  requestId String? @db.Uuid
+  request PaymentRequest? @relation(fields: [tenantId, companyId, requestId], references: [tenantId, companyId, id], onDelete: Restrict)
+  providerEvent String @db.VarChar(256)
+  providerOrder String @db.VarChar(256)
+  providerTransaction String? @db.VarChar(256)
+  amountMinor Int
+  currency String @db.Char(3)
+  providerState String @db.VarChar(16)
+  source String @db.VarChar(16)
+  decision String @db.VarChar(24)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([connectionId, providerEvent, source])
+  @@index([tenantId, companyId, connectionId, createdAt])
+}
+
+model TreasuryAllocation {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  settlementId String @db.Uuid
+  settlement TreasurySettlement @relation(fields: [tenantId, companyId, settlementId], references: [tenantId, companyId, id], onDelete: Restrict)
+  invoiceId String? @db.Uuid
+  invoice SalesInvoice? @relation(fields: [tenantId, companyId, invoiceId], references: [tenantId, companyId, id], onDelete: Restrict)
+  billId String? @db.Uuid
+  bill VendorBill? @relation(fields: [tenantId, companyId, billId], references: [tenantId, companyId, id], onDelete: Restrict)
+  openingItemId String? @db.Uuid
+  openingItem TreasuryOpeningItem? @relation(fields: [tenantId, companyId, openingItemId], references: [tenantId, companyId, id], onDelete: Restrict)
+  amount Decimal @db.Decimal(20, 4)
+  @@unique([tenantId, companyId, settlementId, invoiceId])
+  @@unique([tenantId, companyId, settlementId, billId])
+  @@index([tenantId, companyId, invoiceId])
+  @@index([tenantId, companyId, billId])
+  @@unique([tenantId, companyId, settlementId, openingItemId], map: "treasury_allocation_opening_item_key")
+  @@index([tenantId, companyId, openingItemId], map: "treasury_allocation_opening_item_idx")
+}
+
+enum TreasuryOpeningKind {
+  receivable
+  payable
+}
+
+enum TreasuryOpeningStatus {
+  draft
+  posted
+  cancelled
+}
+
+model TreasuryOpeningBatch {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  journalId String @db.Uuid
+  journal LedgerJournal @relation(fields: [tenantId, companyId, journalId], references: [tenantId, companyId, id], onDelete: Restrict)
+  clearingAccountId String @db.Uuid
+  clearingAccount LedgerAccount @relation(fields: [tenantId, companyId, clearingAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  ledgerEntryId String? @db.Uuid
+  ledgerEntry LedgerEntry? @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  currency String @db.Char(3)
+  date DateTime @db.Date
+  reference String @db.VarChar(120)
+  status TreasuryOpeningStatus @default(draft)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  importedById String @db.Uuid
+  importedBy AuthIdentity @relation("TradeOpeningImporter", fields: [importedById], references: [id], onDelete: Restrict)
+  postedById String? @db.Uuid
+  postedBy AuthIdentity? @relation("TradeOpeningPoster", fields: [postedById], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  postedAt DateTime? @db.Timestamptz(3)
+  items TreasuryOpeningItem[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@index([tenantId, companyId, date])
+}
+
+model TreasuryOpeningItem {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  batchId String @db.Uuid
+  batch TreasuryOpeningBatch @relation(fields: [tenantId, companyId, batchId], references: [tenantId, companyId, id], onDelete: Restrict)
+  contactId String @db.Uuid
+  contact TradeContact @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict)
+  controlAccountId String @db.Uuid
+  controlAccount LedgerAccount @relation(fields: [tenantId, companyId, controlAccountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  contactCode String @db.VarChar(32)
+  contactName String @db.VarChar(160)
+  kind TreasuryOpeningKind
+  sourceNumber String @db.VarChar(100)
+  sourceDate DateTime @db.Date
+  dueDate DateTime @db.Date
+  amount Decimal @db.Decimal(20, 4)
+  position Int
+  allocations TreasuryAllocation[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, batchId, position])
+  @@index([tenantId, companyId, kind, contactId, sourceNumber], map: "treasury_opening_item_source_idx")
+}
+
+model TreasuryReconciliation {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  accountId String @db.Uuid
+  account TreasuryAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  start DateTime @db.Date
+  end DateTime @db.Date
+  opening Decimal @db.Decimal(20, 4)
+  closing Decimal @db.Decimal(20, 4)
+  bookBalance Decimal @db.Decimal(20, 4)
+  reference String @db.VarChar(120)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines TreasuryReconciliationLine[]
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, number])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, accountId, end])
+}
+
+model TreasuryReconciliationLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  reconciliationId String @db.Uuid
+  reconciliation TreasuryReconciliation @relation(fields: [tenantId, companyId, reconciliationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  ledgerLineId String @db.Uuid
+  ledgerLine LedgerLine @relation(fields: [tenantId, companyId, ledgerLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  date DateTime @db.Date
+  amount Decimal @db.Decimal(20, 4)
+  reference String @db.VarChar(120)
+  @@unique([tenantId, companyId, ledgerLineId])
+  @@index([tenantId, companyId, reconciliationId])
+}
+
+model TreasuryCashClose {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  accountId String @db.Uuid
+  account TreasuryAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  date DateTime @db.Date
+  count Decimal @db.Decimal(20, 4)
+  note String @db.VarChar(120)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, companyId, number])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, accountId, date])
+}
+
+model PurchaseRequest {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  date DateTime @db.Date
+  neededBy DateTime? @db.Date
+  reason String @db.VarChar(500)
+  status PurchaseDecision @default(draft)
+  requestedById String @db.Uuid
+  requestedBy AuthIdentity @relation("PurchaseRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedById String? @db.Uuid
+  decidedBy AuthIdentity? @relation("PurchaseRequestApprover", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt DateTime? @db.Timestamptz(3)
+  decisionNote String? @db.VarChar(500)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines PurchaseRequestLine[]
+  quotes SupplierQuote[]
+  orders PurchaseOrder[]
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, number])
+  @@index([tenantId, companyId, status, date])
+  @@unique([tenantId, companyId, id])
+}
+
+model StockLowAlert {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  ruleId String @db.Uuid
+  rule StockReorderRule @relation(fields: [tenantId, companyId, ruleId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  locationId String @db.Uuid
+  location StockLocation @relation(fields: [tenantId, companyId, locationId], references: [tenantId, companyId, id], onDelete: Restrict)
+  minimum Decimal @db.Decimal(21, 6)
+  availableAtOpen Decimal @db.Decimal(21, 6)
+  openedAt DateTime @default(now()) @db.Timestamptz(3)
+  resolvedAt DateTime? @db.Timestamptz(3)
+  receipts StockLowAlertReceipt[]
+  @@unique([tenantId, companyId, id])
+  @@index([tenantId, companyId, resolvedAt, openedAt])
+}
+
+model StockLowAlertReceipt {
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  alertId String @db.Uuid
+  alert StockLowAlert @relation(fields: [tenantId, companyId, alertId], references: [tenantId, companyId, id], onDelete: Restrict)
+  recipientId String @db.Uuid
+  recipient AuthIdentity @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  readAt DateTime @default(now()) @db.Timestamptz(3)
+  @@id([tenantId, companyId, alertId, recipientId])
+}
+
+model PurchaseRequestLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  requestId String @db.Uuid
+  request PurchaseRequest @relation(fields: [tenantId, companyId, requestId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  unitId String @db.Uuid
+  unit CatalogUnit @relation(fields: [tenantId, companyId, unitId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(21, 6)
+  position Int
+  snapshotName String @db.VarChar(160)
+  snapshotSku String @db.VarChar(40)
+  snapshotUnit String @db.VarChar(20)
+  @@unique([tenantId, companyId, requestId, position])
+  @@unique([tenantId, companyId, id])
+}
+
+model SupplierQuote {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  requestId String? @db.Uuid
+  request PurchaseRequest? @relation(fields: [tenantId, companyId, requestId], references: [tenantId, companyId, id], onDelete: Restrict)
+  supplierId String @db.Uuid
+  supplier TradeContact @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  supplierName String @db.VarChar(160)
+  quoteReference String? @db.VarChar(100)
+  currency String @db.Char(3)
+  status SupplierQuoteStatus @default(requested)
+  date DateTime @db.Date
+  expiration DateTime? @db.Date
+  notes String? @db.VarChar(500)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines SupplierQuoteLine[]
+  order PurchaseOrder?
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, number])
+  @@index([tenantId, companyId, status, date])
+  @@unique([tenantId, companyId, id])
+}
+
+model SupplierQuoteLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  quoteId String @db.Uuid
+  quote SupplierQuote @relation(fields: [tenantId, companyId, quoteId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  unitId String @db.Uuid
+  unit CatalogUnit @relation(fields: [tenantId, companyId, unitId], references: [tenantId, companyId, id], onDelete: Restrict)
+  position Int
+  quantity Decimal @db.Decimal(21, 6)
+  unitPrice Decimal? @db.Decimal(20, 4)
+  snapshotName String @db.VarChar(160)
+  snapshotSku String @db.VarChar(40)
+  snapshotUnit String @db.VarChar(20)
+  @@unique([tenantId, companyId, quoteId, position])
+  @@unique([tenantId, companyId, id])
+}
+
+model PurchaseOrder {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  requestId String? @db.Uuid
+  request PurchaseRequest? @relation(fields: [tenantId, companyId, requestId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quoteId String? @db.Uuid
+  quote SupplierQuote? @relation(fields: [tenantId, companyId, quoteId], references: [tenantId, companyId, id], onDelete: Restrict)
+  supplierId String @db.Uuid
+  supplier TradeContact @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  supplierName String @db.VarChar(160)
+  supplierTaxNumber String? @db.VarChar(64)
+  paymentDays Int
+  currency String @db.Char(3)
+  status PurchaseDecision @default(draft)
+  date DateTime @db.Date
+  expectedDate DateTime? @db.Date
+  notes String? @db.VarChar(500)
+  requestedById String @db.Uuid
+  requestedBy AuthIdentity @relation("PurchaseOrderCreator", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedById String? @db.Uuid
+  decidedBy AuthIdentity? @relation("PurchaseOrderApprover", fields: [decidedById], references: [id], onDelete: Restrict)
+  decidedAt DateTime? @db.Timestamptz(3)
+  decisionNote String? @db.VarChar(500)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines PurchaseOrderLine[]
+  receipts PurchaseReceipt[]
+  bills VendorBill[]
+  returns PurchaseReturn[]
+  @@unique([tenantId, companyId, quoteId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, number])
+  @@index([tenantId, companyId, status, date])
+  @@unique([tenantId, companyId, id])
+}
+
+model PurchaseOrderLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  orderId String @db.Uuid
+  order PurchaseOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  productId String @db.Uuid
+  product CatalogProduct @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict)
+  unitId String @db.Uuid
+  unit CatalogUnit @relation(fields: [tenantId, companyId, unitId], references: [tenantId, companyId, id], onDelete: Restrict)
+  position Int
+  quantity Decimal @db.Decimal(21, 6)
+  unitPrice Decimal @db.Decimal(20, 4)
+  baseFactor Decimal @db.Decimal(19, 6)
+  taxPercent Decimal @default(0) @db.Decimal(9, 6)
+  taxInclusive Boolean @default(false)
+  snapshotName String @db.VarChar(160)
+  snapshotSku String @db.VarChar(40)
+  snapshotUnit String @db.VarChar(20)
+  snapshotKind CatalogProductKind
+  receipts PurchaseReceiptLine[]
+  @@unique([tenantId, companyId, orderId, position])
+  @@unique([tenantId, companyId, id])
+}
+
+model PurchaseReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  orderId String @db.Uuid
+  order PurchaseOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  stockDocumentId String? @db.Uuid
+  stockDocument StockDocument? @relation("ReceivingPurchaseStock", fields: [tenantId, companyId, stockDocumentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  reference String @db.VarChar(100)
+  date DateTime @db.Date
+  rate Decimal @db.Decimal(20, 10)
+  rateDate DateTime @db.Date
+  rateSource String @db.VarChar(80)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation("PurchaseReceiver", fields: [actorId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines PurchaseReceiptLine[]
+  @@unique([tenantId, companyId, stockDocumentId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, number])
+  @@index([tenantId, companyId, orderId, date])
+  @@unique([tenantId, companyId, id])
+}
+
+model PurchaseReceiptLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  receiptId String @db.Uuid
+  receipt PurchaseReceipt @relation(fields: [tenantId, companyId, receiptId], references: [tenantId, companyId, id], onDelete: Restrict)
+  orderLineId String @db.Uuid
+  orderLine PurchaseOrderLine @relation(fields: [tenantId, companyId, orderLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  stockLineId String? @db.Uuid
+  stockLine StockDocumentLine? @relation("ReceivingPurchaseLine", fields: [tenantId, companyId, stockLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(21, 6)
+  receiptValue Decimal @db.Decimal(20, 4)
+  billLines VendorBillLine[]
+  returnLines PurchaseReturnLine[]
+  @@unique([tenantId, companyId, receiptId, orderLineId])
+  @@unique([tenantId, companyId, stockLineId])
+  @@index([tenantId, companyId, orderLineId])
+  @@unique([tenantId, companyId, id])
+}
+
+model VendorBill {
+  treasuryAllocations TreasuryAllocation[]
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  orderId String @db.Uuid
+  order PurchaseOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  originalBillId String? @db.Uuid
+  originalBill VendorBill? @relation("DebitOriginalBill", fields: [tenantId, companyId, originalBillId], references: [tenantId, companyId, id], onDelete: Restrict)
+  debitNotes VendorBill[] @relation("DebitOriginalBill")
+  ledgerEntryId String? @db.Uuid
+  ledgerEntry LedgerEntry? @relation(fields: [tenantId, companyId, ledgerEntryId], references: [tenantId, companyId, id], onDelete: Restrict)
+  supplierId String @db.Uuid
+  supplier TradeContact @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict)
+  kind VendorBillKind @default(bill)
+  number String @db.VarChar(40)
+  supplierReference String @db.VarChar(100)
+  date DateTime @db.Date
+  dueDate DateTime @db.Date
+  currency String @db.Char(3)
+  net Decimal @db.Decimal(20, 4)
+  tax Decimal @db.Decimal(20, 4)
+  total Decimal @db.Decimal(20, 4)
+  rate Decimal @db.Decimal(20, 10)
+  rateDate DateTime @db.Date
+  rateSource String @db.VarChar(80)
+  varianceReason String? @db.VarChar(500)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation("PurchaseBiller", fields: [actorId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines VendorBillLine[]
+  @@unique([tenantId, companyId, ledgerEntryId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, number])
+  @@unique([tenantId, companyId, supplierId, kind, supplierReference])
+  @@index([tenantId, companyId, orderId, date])
+  @@unique([tenantId, companyId, id])
+}
+
+model VendorBillLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  billId String @db.Uuid
+  bill VendorBill @relation(fields: [tenantId, companyId, billId], references: [tenantId, companyId, id], onDelete: Restrict)
+  receiptLineId String @db.Uuid
+  receiptLine PurchaseReceiptLine @relation(fields: [tenantId, companyId, receiptLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  returnLineId String? @db.Uuid
+  returnLine PurchaseReturnLine? @relation(fields: [tenantId, companyId, returnLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(21, 6)
+  unitPrice Decimal @db.Decimal(20, 4)
+  net Decimal @db.Decimal(20, 4)
+  tax Decimal @db.Decimal(20, 4)
+  total Decimal @db.Decimal(20, 4)
+  baseNet Decimal @db.Decimal(20, 4)
+  baseTax Decimal @db.Decimal(20, 4)
+  baseTotal Decimal @db.Decimal(20, 4)
+  accrualValue Decimal @db.Decimal(20, 4)
+  @@unique([tenantId, companyId, billId, receiptLineId])
+  @@index([tenantId, companyId, receiptLineId])
+  @@unique([tenantId, companyId, id])
+}
+
+model PurchaseReturn {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  orderId String @db.Uuid
+  order PurchaseOrder @relation(fields: [tenantId, companyId, orderId], references: [tenantId, companyId, id], onDelete: Restrict)
+  stockDocumentId String? @db.Uuid
+  stockDocument StockDocument? @relation("ReturnPurchaseStock", fields: [tenantId, companyId, stockDocumentId], references: [tenantId, companyId, id], onDelete: Restrict)
+  number String @db.VarChar(40)
+  reference String @db.VarChar(100)
+  date DateTime @db.Date
+  reason String @db.VarChar(500)
+  idempotencyKey String @db.Uuid
+  fingerprint String @db.Char(64)
+  actorId String @db.Uuid
+  actor AuthIdentity @relation("PurchaseReturnAuthor", fields: [actorId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines PurchaseReturnLine[]
+  @@unique([tenantId, companyId, stockDocumentId])
+  @@unique([tenantId, companyId, idempotencyKey])
+  @@unique([tenantId, companyId, number])
+  @@index([tenantId, companyId, orderId, date])
+  @@unique([tenantId, companyId, id])
+}
+
+model PurchaseReturnLine {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  returnId String @db.Uuid
+  return PurchaseReturn @relation(fields: [tenantId, companyId, returnId], references: [tenantId, companyId, id], onDelete: Restrict)
+  receiptLineId String @db.Uuid
+  receiptLine PurchaseReceiptLine @relation(fields: [tenantId, companyId, receiptLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  stockLineId String? @db.Uuid
+  stockLine StockDocumentLine? @relation("ReturnPurchaseLine", fields: [tenantId, companyId, stockLineId], references: [tenantId, companyId, id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(21, 6)
+  adjustmentValue Decimal @db.Decimal(20, 4)
+  debitNotes VendorBillLine[]
+  @@unique([tenantId, companyId, returnId, receiptLineId])
+  @@unique([tenantId, companyId, stockLineId])
+  @@index([tenantId, companyId, receiptLineId])
+  @@unique([tenantId, companyId, id])
+}
+
+model DocumentSequence {
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  kind String @db.VarChar(20)
+  year Int
+  lastNumber Int
+
+  @@id([tenantId, companyId, kind, year])
+}
+
+model PurchaseAudit {
+  id BigInt @id @default(autoincrement())
+  tenantId String @db.Uuid
+  companyId String @db.Uuid
+  company OrgCompany @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  kind String @db.VarChar(24)
+  recordId String @db.Uuid
+  previousStatus String? @db.VarChar(20)
+  status String @db.VarChar(20)
+  actorId String? @db.Uuid
+  occurredAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([tenantId, companyId, kind, recordId, id])
+}

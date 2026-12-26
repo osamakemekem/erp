@@ -1,0 +1,43 @@
+{
+  "name": "@erp/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "dev": "node ../../infrastructure/scripts/watch-api.mjs",
+    "start": "node dist/main.js",
+    "auth:local": "node scripts/auth.mjs",
+    "auth:bootstrap": "node scripts/auth-bootstrap.mjs",
+    "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --runInBand"
+  },
+  "dependencies": {
+    "@erp/config": "workspace:*",
+    "@erp/database": "workspace:*",
+    "@erp/queue": "workspace:*",
+    "@erp/types": "workspace:*",
+    "@fast-csv/parse": "4.3.6",
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/swagger": "^11.2.0",
+    "@simplewebauthn/server": "14.2.1",
+    "exceljs": "4.4.0",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "jose": "^6.3.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "yauzl": "3.4.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@jest/globals": "^29.7.0",
+    "@types/express": "^5.0.0",
+    "@types/yauzl": "3.4.0",
+    "jest": "^29.7.0",
+    "supertest": "^7.1.0"
+  }
+}

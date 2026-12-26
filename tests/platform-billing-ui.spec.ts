@@ -1,0 +1,209 @@
+import { fork } from 'node:child_process';
+import { createHmac, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+import { PrismaClient,runPlatformBillingCycle } from '../packages/database/dist/index.js';
+import { apiOrigin, browserOrigin, capturedToken, database, loginPage, password, post, verifiedFixture } from './auth-fixtures';
+
+test.afterAll(async () => database.$disconnect());
+
+test('a new subscriber configures its workspace, receives entitlements and renews with a verified payment',async ({ page,request }) => {
+  const suffix = randomUUID().slice(0,8).toUpperCase();
+  const platform = apiOrigin + '/api/v1/platform';
+  const workspace = apiOrigin + '/api/v1/workspace';
+  const adminHeaders = { Origin: browserOrigin.platform };
+  const companyHeaders = { Origin: browserOrigin.company };
+  const operator = await verifiedFixture(request,'platform');
+  expect((await post(request,'platform','login',{ email: operator,password })).status()).toBe(204);
+  const add = async (route: string,data: object) => {
+    const response = await request.post(platform + route,{ headers: adminHeaders,data });
+    expect(response.status(),route + ' ' + await response.text()).toBe(201);
+    return response.json();
+  };
+  const plan = await add('/plans',{ code: 'bill-' + suffix.toLowerCase(),name: 'Billing ' + suffix,companyLimit: 2,branchLimit: 3,memberLimit: 4,active: true });
+  const lowerPlan = await add('/plans',{ code: 'bill-lean-' + suffix.toLowerCase(),name: 'Billing Lean ' + suffix,
+    companyLimit: 1,branchLimit: 2,memberLimit: 4,active: true });
+  const monthly = await add('/billing/prices',{ planId: plan.id,code: 'MONTH-' + suffix,currency: 'EGP',amountMinor: 69000,
+    interval: 'monthly',trialDays: 14,graceDays: 2 });
+  const annual = await add('/billing/prices',{ planId: lowerPlan.id,code: 'YEAR-' + suffix,currency: 'EGP',amountMinor: 720000,
+    interval: 'yearly',trialDays: 0,graceDays: 2 });
+  expect(await (await request.get(apiOrigin + '/api/v1/public-billing/prices')).json()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: monthly.id,trialDays: 14 }),expect.objectContaining({ id: annual.id,interval: 'yearly' }),
+  ]));
+  expect((await post(request,'platform','sign-up',{ email: 'administrator' + suffix + '@example.invalid',password })).status()).toBe(403);
+
+  const email = randomUUID() + '@example.invalid';
+  await page.goto(browserOrigin.company + '/sign-up');
+  await page.getByRole('textbox',{ name: /البريد الإلكتروني|Email address/ }).fill(email);
+  await page.locator('input[name=password]').fill(password);
+  await page.getByRole('button',{ name: /إنشاء حساب|Create account/ }).click();
+  await expect(page.locator('main [role=status]')).toContainText(/رابط|link/);
+  expect((await post(request,'company','login',{ email,password })).status()).toBe(401);
+  expect((await post(request,'company','verify-email',{ token: await capturedToken('company',email,'verify') })).status()).toBe(204);
+  expect((await post(request,'company','login',{ email,password })).status()).toBe(204);
+  const tenantName = 'Trial customer ' + suffix;
+  const enrollment = { idempotencyKey: randomUUID(),tenantName,
+    company: { name: 'Trial company',code: 'TRIAL',baseCurrency: 'EGP',timeZone: 'Africa/Cairo',fiscalStartMonth: 1 },
+    branch: { name: 'Main store',code: 'MAIN' } };
+  expect((await request.post(workspace + '/onboarding',{ headers: companyHeaders,data: enrollment })).status()).toBe(409);
+  const enrollmentBody = { ...enrollment,priceId: monthly.id };
+  const created = await request.post(workspace + '/onboarding',{ headers: companyHeaders,data: enrollmentBody });
+  expect(created.status(),await created.text()).toBe(201);
+  const { tenantId } = await created.json();
+  const enrolled = await request.post(workspace + '/onboarding',{ headers: companyHeaders,data: enrollmentBody });
+  expect(enrolled.ok()).toBe(true);
+  expect(await enrolled.json()).toMatchObject({ tenantId,created: false });
+  const billing = workspace + '/billing';
+  const subscription = async () => (await (await request.get(billing)).json()).subscriptions.find((row: { tenantId: string }) => row.tenantId === tenantId);
+  expect(await subscription()).toMatchObject({ status: 'trialing',price: { id: monthly.id } });
+  const { selection } = await (await request.get(workspace)).json();
+  expect(selection.tenantId).toBe(tenantId);
+  const company = workspace + '/tenants/' + tenantId + '/companies/' + selection.companyId;
+  const createInCompany = async (path: string,data: object) => {
+    const response = await request.post(company + path,{ headers: companyHeaders,data });
+    expect(response.status(),path + ' ' + await response.text()).toBe(201);
+    return response.json();
+  };
+  const branch = await createInCompany('/branches',{ name: 'North depot',code: 'NORTH' });
+  const warehouse = await createInCompany('/inventory/warehouses',{ branchId: branch.id,code: 'NORTH',name: 'North warehouse' });
+  await createInCompany('/inventory/locations',{ warehouseId: warehouse.id,code: 'STOCK',name: 'Stockroom' });
+  const department = await createInCompany('/hr/departments',{ code: 'OPS',name: 'Operations' });
+  const position = await createInCompany('/hr/positions',{ code: 'DEPOT',name: 'Depot coordinator',departmentId: department.id });
+  const employee = await createInCompany('/hr/employees',{ branchId: branch.id,positionId: position.id,
+    code: 'EMP-1',name: 'Depot coordinator',hiredOn: '2026-01-05' });
+  const employeePath = company + '/hr/employees/' + employee.id + '?month=2026-01';
+  expect((await request.get(employeePath)).status()).toBe(200);
+  const analytics = company + '/analytics/setup';
+  expect((await request.get(analytics)).status()).toBe(200);
+  const setEntitlement = (enabled: boolean) => request.patch(platform + '/tenants/' + tenantId + '/features/analytics',{
+    headers: adminHeaders,data: { enabled },
+  });
+  expect((await setEntitlement(false)).status()).toBe(200);
+  expect((await request.get(analytics)).status()).toBe(404);
+  expect((await request.get(employeePath)).status()).toBe(200);
+  expect((await setEntitlement(true)).status()).toBe(200);
+  expect((await request.get(analytics)).status()).toBe(200);
+  const directory = await request.get(platform + '?q=' + encodeURIComponent(tenantName));
+  expect(directory.status()).toBe(200);
+  expect((await directory.json()).tenants).toEqual([expect.objectContaining({
+    id: tenantId,planId: plan.id,usage: { companies: 1,branches: 2,members: 1 },
+  })]);
+  expect((await request.patch(billing + '/' + tenantId + '/subscription',{ headers: companyHeaders,
+    data: { action: 'schedule',priceId: annual.id } })).status()).toBe(200);
+  const prepared = await request.post(billing + '/' + tenantId + '/invoices',{ headers: companyHeaders,data: {} });
+  expect(prepared.status(),await prepared.text()).toBe(201);
+  const { id: invoiceId } = await prepared.json();
+
+  const child = fork('tests/fixtures/payment-provider-app.mjs',['--billing'],{ stdio: ['ignore','ignore','inherit','ipc'],execArgv: [] });
+  const exited = once(child,'exit');
+  const reply = () => Promise.race([once(child,'message').then(([value]) => value),
+    exited.then(([code]) => { throw new Error('Billing fixture exited with code ' + code); })]);
+  try {
+    const { origin } = await reply() as { origin: string };
+    const applyPayment = async (invoice: string,amount: number,event: string) => {
+      const endpoint = origin + '/api/v1/workspace/billing/' + tenantId + '/invoices/' + invoice + '/checkout';
+      const data = { idempotencyKey: randomUUID() };
+      const first = await request.post(endpoint,{ headers: companyHeaders,data });
+      expect(first.status(),await first.text()).toBe(201);
+      const attempt = await first.json();
+      expect(attempt).toMatchObject({ status: 'open',mode: 'live' });
+      expect(await (await request.post(endpoint,{ headers: companyHeaders,data })).json()).toMatchObject({ id: attempt.id });
+      const response = reply();child.send('state');
+      const { session } = await response as { session: Record<string,unknown> };
+      expect(session).toHaveProperty('amount_total',amount);
+      const body = JSON.stringify({ id: event,type: 'checkout.session.completed',livemode: true,data: { object: { ...session,
+        payment_intent: 'pi_' + event,payment_status: 'paid',status: 'complete' } } });
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const signature = createHmac('sha256','whsec_BillingFixture').update(timestamp + '.').update(body).digest('hex');
+      const hook = origin + '/api/v1/platform-billing-webhook';
+      const signed = { data: body,headers: { 'Content-Type': 'application/json','Stripe-Signature': 't=' + timestamp + ',v1=' + signature } };
+      expect((await request.post(hook,{ ...signed,headers: { ...signed.headers,'Stripe-Signature': 'invalid' } })).status()).toBe(403);
+      expect((await Promise.all([request.post(hook,signed),request.post(hook,signed)])).map((item) => item.status())).toEqual([200,200]);
+      expect(await database.platformBillingEvent.count({ where: { providerEvent: event } })).toBe(1);
+    };
+    await applyPayment(invoiceId,720000,'evt_paid_' + suffix);
+    expect(await subscription()).toMatchObject({ status: 'active',price: { id: annual.id },nextPrice: null });
+    expect(await database.platformBillingInvoice.findUnique({ where: { id: invoiceId } })).toMatchObject({ status: 'paid' });
+    expect((await request.get(employeePath)).status()).toBe(200);
+    const overLimit = await request.post(company + '/branches',{ headers: companyHeaders,data: { name: 'Third branch',code: 'THIRD' } });
+    expect(overLimit.status()).toBe(409);
+    const downgraded = await request.get(platform + '?q=' + encodeURIComponent(tenantName));
+    expect(downgraded.status()).toBe(200);
+    expect((await downgraded.json()).tenants).toEqual([expect.objectContaining({ id: tenantId,planId: lowerPlan.id,
+      usage: { companies: 1,branches: 2,members: 1 } })]);
+    const expectPaidHistory = async () => {
+      const history = await request.get(billing + '/' + tenantId + '/invoices');
+      expect(history.status()).toBe(200);
+      expect((await history.json()).rows).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: invoiceId,status: 'paid',amountMinor: 720000 }),
+      ]));
+    };
+    const expectedSnapshot = { tenantId,tenantName,companies: [{
+      company: { id: selection.companyId,tenantId,code: 'TRIAL',baseCurrency: 'EGP' },
+      branches: [{ code: 'MAIN' },{ id: branch.id,code: 'NORTH' }],
+    }] };
+    const expectOrganizationExport = async () => {
+      const exported = await request.get(billing + '/' + tenantId + '/organization-export');
+      expect(exported.status()).toBe(200);
+      expect(await exported.json()).toMatchObject(expectedSnapshot);
+      expect((await request.get(company + '/export')).status()).toBe(404);
+    };
+
+    const earlier = new Date(Date.now() - 3 * 86400000);
+    await database.platformSubscription.update({ where: { tenantId },data: { serviceUntil: earlier,graceUntil: earlier } });
+    expect((await (await request.get(workspace)).json()).selection).toBeNull();
+    expect((await subscription()).tenantId).toBe(tenantId);
+    await expectPaidHistory();
+    await expectOrganizationExport();
+    const workerUrl = process.env.ERP_PLATFORM_BILLING_DATABASE_URL;
+    const billingWorker = workerUrl ? new PrismaClient({ datasourceUrl: workerUrl }) : database;
+    try {
+      await Promise.all([runPlatformBillingCycle(billingWorker),runPlatformBillingCycle(billingWorker)]);
+    } finally {
+      if (workerUrl) await billingWorker.$disconnect();
+    }
+    const [renewal,...duplicates] = await database.platformBillingInvoice.findMany({ where: { tenantId,status: 'open' } });
+    expect(renewal.amountMinor).toBe(720000);
+    expect(duplicates).toHaveLength(0);
+    expect(await subscription()).toMatchObject({ status: 'pastDue' });
+    await applyPayment(renewal.id,720000,'evt_renewed_' + suffix);
+    expect((await (await request.get(workspace)).json()).selection.tenantId).toBe(tenantId);
+    const setStatus = (status: 'active' | 'suspended') => request.patch(platform + '/tenants/' + tenantId + '/status',{
+      headers: adminHeaders,data: { status },
+    });
+    expect((await setStatus('suspended')).status()).toBe(200);
+    expect((await request.get(employeePath)).status()).toBe(404);
+    expect((await request.get(analytics)).status()).toBe(404);
+    await expectPaidHistory();
+    await expectOrganizationExport();
+    await loginPage(page,'company',email);
+    await page.goto(browserOrigin.company + '/billing');
+    const language = page.getByRole('button',{ name: 'تبديل اللغة' });
+    if (await language.isVisible()) await language.click();
+    const downloadEvent = page.waitForEvent('download');
+    await page.getByRole('button',{ name: 'Download company and branch details',exact: true }).click();
+    const download = await downloadEvent;
+    expect(download.suggestedFilename()).toBe('organization-' + tenantId + '.json');
+    expect(JSON.parse(await readFile(await download.path(),'utf8'))).toMatchObject(expectedSnapshot);
+    expect((await setStatus('active')).status()).toBe(200);
+    expect((await request.get(employeePath)).status()).toBe(200);
+    expect((await request.get(analytics)).status()).toBe(200);
+    expect((await request.patch(billing + '/' + tenantId + '/subscription',{ headers: companyHeaders,data: { action: 'cancel' } })).status()).toBe(200);
+    expect(await subscription()).toMatchObject({ cancelAtEnd: true,status: 'active' });
+    expect((await request.patch(billing + '/' + tenantId + '/subscription',{ headers: companyHeaders,data: { action: 'resume' } })).status()).toBe(200);
+    expect(await subscription()).toMatchObject({ cancelAtEnd: false });
+
+    await page.reload();
+    await expect(page.getByRole('table',{ name: 'Subscription invoices' })).toContainText('7200.00 EGP');
+    await expect(page.getByRole('table',{ name: 'Subscription invoices' })).toContainText('Paid');
+    await loginPage(page,'platform',operator);
+    const switchLanguage = page.getByRole('button',{ name: 'تبديل اللغة' });
+    if (await switchLanguage.isVisible()) await switchLanguage.click();
+    await page.getByRole('link',{ name: 'Platform billing',exact: true }).click();
+    await expect(page.getByRole('table',{ name: 'Organization subscriptions',exact: true })).toContainText(tenantName);
+  } finally {
+    if (child.connected) child.send('close');
+    await exited;
+  }
+});

@@ -1,0 +1,68 @@
+@import 'tailwindcss';
+@source '../../../packages/ui/src';
+
+.field-shell {
+  margin-inline: auto;
+  width: min(100%, 56rem);
+  padding: clamp(1rem, 4vw, 2.25rem);
+  display: grid;
+  gap: 1.25rem;
+}
+.field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.2rem 1.4rem;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(24rem 14rem at 90% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+    var(--rail-bg);
+  color: var(--rail-ink);
+  border: 1px solid var(--rail-line);
+  box-shadow: var(--shadow-md);
+}
+.field-header h1 {
+  font-size: clamp(1.35rem, 4.5vw, 1.9rem);
+  color: #ffffff;
+}
+.field-header .button-subtle {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+.field-shell .enterprise-tabs {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  border-radius: var(--pill);
+  border: 1px solid var(--line);
+  padding: 0.4rem;
+  background: var(--field);
+  box-shadow: var(--shadow-xs);
+}
+.field-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  padding: clamp(1.1rem, 3vw, 1.5rem);
+}
+.field-shell .enterprise-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.field-shell button,
+.field-shell input,
+.field-shell select {
+  min-height: 2.75rem;
+}
+.field-shell textarea {
+  min-height: 5rem;
+}
+@media print {
+  body:has([data-field-receipt]) * { visibility: hidden; }
+  [data-field-receipt], [data-field-receipt] * { visibility: visible; }
+  [data-field-receipt] { position: absolute; inset: 0 0 auto; background: white; color: black; }
+  [data-field-receipt] button { display: none; }
+}

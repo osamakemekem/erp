@@ -1,0 +1,36 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [
+    "tsconfig.base.json",
+    ".env",
+    ".env.example",
+    "eslint.config.mjs"
+  ],
+  "tasks": {
+    "build": {
+      "env": ["API_PORT", "ERP_API_ORIGIN", "ERP_WORKSPACE_ORIGIN", "ERP_PLATFORM_ORIGIN", "REPRESENTATIVE_WEB_ORIGIN", "VERCEL"],
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        ".next/**",
+        "!.next/cache/**"
+      ]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {},
+    "typecheck": {
+      "cache": false
+    },
+    "test": {
+      "cache": false,
+      "dependsOn": [
+        "build"
+      ]
+    }
+  }
+}

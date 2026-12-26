@@ -1,0 +1,3 @@
+# Inventory principles
+
+Completed stock movements drive quantity and value reports and remain immutable. Reservations hold base quantities atomically. Moving weighted average is the default costing method. A stockable product can opt into FIFO, lot tracking or serial tracking before its first posting. Transfers preserve company quantity and value. Tracked deliveries draw from eligible unexpired stock. Corrections create auditable adjustments or returns with their original trace references and corresponding ledger treatment. [Inventory API](../api/INVENTORY.md) · [P15 verification](../PHASE_P15_REPORT.md)

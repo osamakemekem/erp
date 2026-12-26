@@ -1,0 +1,7 @@
+# P08 scope and verification
+
+Introduce warehouses and storage locations with company-scoped stock balances, reservations and operational documents. Stockable catalog products drive stock movements in base units. Use immutable movement rows and explicit cancellation for unposted documents. Trace returns to posted originals and distinguish returns from unlinked adjustments. Each document must allocate a unique posting event and update its quantity, value and financial effects atomically.
+
+Use perpetual moving weighted average value per company and product. Convert to base units before posting. Store quantities to six decimals and company value to four decimals. Round outbound cost from the stored average while consuming any residual value on a final issue. Transfers preserve company quantity and value. Receiving costs and original outbound costs determine applicable return valuations. Treat adjustments as auditable movements. Prevent negative available stock and backdated posting that would invalidate the quantity or cost sequence.
+
+Verify reservation concurrency, partial movement quantities, service rejection, replay protection, period checks, custody transfer, returns and controls for reversing or correcting posted activity. Reconcile the movement history against product and location balances and the inventory general ledger. Commercial valuation requires qualified accounting review.

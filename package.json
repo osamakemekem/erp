@@ -1,0 +1,43 @@
+{
+  "name": "erp-platform",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "verify": "node infrastructure/scripts/verify.mjs",
+    "verify:backup": "node --env-file=.env infrastructure/scripts/verify-backup.mjs",
+    "dev": "node infrastructure/scripts/check-ports.mjs && pnpm db:generate && turbo build --filter=@erp/config --filter=@erp/validation --filter=@erp/database --filter=@erp/queue --filter=@erp/types && turbo dev --env-mode=loose --concurrency=12",
+    "build": "pnpm db:generate && turbo build",
+    "lint": "eslint .",
+    "typecheck": "pnpm db:generate && turbo build --filter=@erp/config --filter=@erp/validation --filter=@erp/database --filter=@erp/queue --filter=@erp/types && turbo typecheck",
+    "test": "pnpm db:generate && turbo test",
+    "test:e2e": "node infrastructure/scripts/run-e2e.mjs --project=ui && node infrastructure/scripts/run-e2e.mjs --project=infra && node infrastructure/scripts/start-worker-check.mjs",
+    "test:infra": "node infrastructure/scripts/run-e2e.mjs --project=infra && node infrastructure/scripts/start-worker-check.mjs",
+    "test:restricted-api": "node infrastructure/scripts/run-e2e.mjs --project=infra --restricted-api",
+    "test:restricted-ui": "node infrastructure/scripts/run-e2e.mjs --project=ui --restricted-api",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "infra:status": "docker compose ps",
+    "db:generate": "pnpm --filter @erp/database generate",
+    "db:migrate": "pnpm --filter @erp/database migrate",
+    "auth:setup": "node infrastructure/scripts/init-auth.mjs",
+    "auth:local": "pnpm --filter @erp/api auth:local",
+    "db:seed": "pnpm --filter @erp/database seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.56.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.39.0",
+    "globals": "^16.5.0",
+    "prettier": "^3.6.2",
+    "tsx": "^4.20.6",
+    "turbo": "^2.6.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}
