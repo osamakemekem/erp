@@ -35,7 +35,8 @@
     "db:migrate": "pnpm --filter @erp/database migrate",
     "auth:setup": "node infrastructure/scripts/init-auth.mjs",
     "auth:local": "pnpm --filter @erp/api auth:local",
-    "db:seed": "pnpm --filter @erp/database seed"
+    "db:seed": "pnpm --filter @erp/database seed",
+    "retention:preview": "pnpm --filter @erp/database retention:preview"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

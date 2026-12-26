@@ -19,6 +19,8 @@ jobs:
       - run: cp .env.example .env
       - run: pnpm infra:up
       - run: pnpm db:migrate
+      - name: Check the read-only retention inventory
+        run: pnpm retention:preview 2026-01-01T00:00:00.000Z
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
