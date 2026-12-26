@@ -3,7 +3,7 @@
 | ID | Severity | Module | Evidence / reproduction | Resolution | Status |
 | --- | --- | --- | --- | --- | --- |
 | EVO-I01 | High | Developer toolchain | With the current local processes running, root `pnpm typecheck` failed in Prisma generation with Windows EPERM replacing the native engine DLL. Direct Turbo checks passed using the existing client | Run regeneration from an idle or fresh isolated checkout. Recheck the root wrappers | Open |
-| EVO-I02 | Medium | Source control | The supplied workspace has no .git. Connected GitHub repository search for OR ERP returned no repository on 2026-12-26. Local restricted gates passed, while canonical CI evidence is missing | Supply the canonical repository URL or checkout path so P12-001.01 can proceed | Open |
+| EVO-I02 | Medium | Source control | The user supplied osamakemekem/erp and authorized its initial commit and push. Canonical checkout D:/Web/ERP-canonical is connected to main. GitHub Actions run 51918635909 passed | Continue checkpoints in the canonical checkout and preserve the original workspace | Resolved for P12-001.01 |
 | EVO-I03 | Critical | Hosted identity | Hosted startup checks and restricted local workflows passed. Approved hosted ingress and real delivery acceptance remain outstanding | P01-002 and P01-003, staged HTTPS and provider delivery | Open |
 | EVO-I04 | Critical | Saudi fiscal | Audit and current scope document Egypt fixtures and no accepted Saudi issuance workflow | P03-001 through P03-003, qualified scoped acceptance | Open |
 | EVO-I05 | High | Hosted operations and commercial | No supplied production-like authorization, restore evidence, approved merchant, accounting or legal signoff | P01-004 through P01-007 and P12-002 | Open |
