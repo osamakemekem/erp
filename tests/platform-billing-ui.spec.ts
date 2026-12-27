@@ -230,6 +230,11 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     if (await switchLanguage.isVisible()) await switchLanguage.click();
     await page.getByRole('link',{ name: 'Platform billing',exact: true }).click();
     await expect(page.getByRole('table',{ name: 'Organization subscriptions',exact: true })).toContainText(tenantName);
+    await page.getByText('Platform billing events',{ exact: true }).click();
+    const rejectedEvent = page.getByRole('listitem').filter({ hasText: 'evt_paid_' + suffix + '_underpaid' });
+    await expect(rejectedEvent).toContainText('7199.99 EGP');
+    await expect(rejectedEvent).toContainText('Live');
+    await expect(rejectedEvent).toContainText('Amount or currency mismatch');
   } finally {
     if (child.connected) child.send('close');
     await exited;

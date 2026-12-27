@@ -26,7 +26,8 @@ type Subscription = { id: string; tenantId: string; tenantName: string; status: 
 type OwnerData = { subscriptions: Subscription[]; prices: PublicPlanPrice[]; checkoutAvailable: boolean;
   organizations: { id: string; name: string }[]; exportOrganizations: { id: string; name: string }[] };
 type AdminData = { prices: Price[]; plans: { id: string; code: string; name: string; active: boolean }[]; subscriptions: Subscription[];
-  count: number; pageSize: number; events: { id: string; providerEvent: string; decision: string; createdAt: string }[] };
+  count: number; pageSize: number; events: { id: string; providerEvent: string; decision: string; createdAt: string;
+    mode: 'test' | 'live'; amountMinor: number; currency: string }[] };
 const states = { pending: ['بانتظار الدفع','Pending payment'],trialing: ['فترة تجريبية','Trial'],active: ['نشط','Active'],
   pastDue: ['متأخر السداد','Past due'],canceled: ['ملغي','Canceled'],open: ['مفتوح','Open'],paid: ['مدفوع','Paid'],
   voided: ['ملغى','Voided'],creating: ['جارٍ الإنشاء','Creating'],review: ['قيد المراجعة','Needs review'],
@@ -250,7 +251,11 @@ export function BillingAdminWorkspace() {
         <button type="button" disabled={page * data.pageSize >= data.count} onClick={() => setPage(page + 1)}>{t(['التالي','Next'])}</button>
       </div>}
       <details><summary>{t(['أحداث فوترة المنصة','Platform billing events'])}</summary>
-        <ul>{data.events.map((event) => <li key={event.id}><bdi>{event.createdAt.slice(0,10)} · {event.providerEvent} · {event.decision}</bdi></li>)}</ul>
+        <ul>{data.events.map((event) => <li key={event.id}>
+          <bdi>{event.createdAt.slice(0,10)} · {event.providerEvent} · {billingAmount(event)}</bdi>{' · '}
+          {t(event.mode === 'test' ? ['اختبار','Test'] : ['فعلي','Live'])}{' · '}
+          {event.decision === 'amountMismatch' ? t(['المبلغ أو العملة غير مطابقين','Amount or currency mismatch']) : <bdi>{event.decision}</bdi>}
+        </li>)}</ul>
       </details>
     </>}
   </section>;
