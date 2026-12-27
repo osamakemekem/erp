@@ -19,3 +19,5 @@
 | Commercial | Authorized merchant reconciliation, approved seller/legal terms/pricing, support ownership, accepted pilot scope and results |
 
 Collect worker events named `platform.backup.job` for persisted backup and restore outcomes. A failed event carries the job kind, elapsed milliseconds and a bounded application error code. A successful restore also carries the snapshot age at the start of restoration. Use job history in the platform console to investigate the outcome. Test routing a failed event to the named owner during the independent recovery drill.
+
+The restricted Saudi distributor fixture emits `verification.distributor.postingBurst` after the bounded 20-request posting batch and financial reconciliation pass. Record the number of attempts, elapsed time and longest request for the isolated run. Qualify the hosted workload separately against its agreed volume and latency targets.

@@ -5,7 +5,7 @@ import { apiOrigin, browserOrigin, capturedToken, database, fixture, organizatio
 
 test.afterAll(async () => database.$disconnect());
 
-test('two Saudi onboarding datasets keep opening stock, trade items and ledger totals isolated', async () => {
+test('two Saudi distributors reconcile concurrent stock receipts and journal postings', async () => {
   const left = await clients.newContext();
   const right = await clients.newContext();
   const workspace = apiOrigin + '/api/v1/workspace';
@@ -46,14 +46,14 @@ test('two Saudi onboarding datasets keep opening stock, trade items and ledger t
     expect(await csv('/master/contacts', contactFile, 2)).toEqual({ created: 2, existing: 0 });
     expect(await create('/master/contacts/import', contactFile)).toEqual({ created: 0, existing: 2 });
     await create('/master/categories', { code: 'PACK', name: 'Packaging', active: true });
-    await create('/master/units', { code: 'EA', name: 'Each', precision: 0, active: true });
+    const unit = await create('/master/units', { code: 'EA', name: 'Each', precision: 0, active: true });
     expect(await csv('/master/products', { csv: 'sku,name,kind,categoryCode,unitCode,barcode\n'
       + 'BOX,عبوة ' + tag + ',stockable,PACK,EA,001234\n' }, 1)).toEqual({ created: 1, existing: 0 });
     const department = await create('/hr/departments', { code: 'OPS', name: 'Operations' });
     await create('/hr/positions', { code: 'WH', name: 'Warehouse clerk', departmentId: department.id });
     expect(await csv('/hr/employees', { csv: 'code,name,branchCode,positionCode,hiredOn,email,phone\n'
       + 'EMP,موظف ' + tag + ',RUH,WH,2026-01-01,,\n' }, 1)).toEqual({ created: 1, existing: 0 });
-    await create('/ledger/accounts', { code: '1100', name: 'Bank', type: 'asset', parentId: null, postable: true });
+    const bank = await create('/ledger/accounts', { code: '1100', name: 'Bank', type: 'asset', parentId: null, postable: true });
     const equity = await create('/ledger/accounts', { code: '3100', name: 'Opening equity', type: 'equity', parentId: null, postable: true });
     const journal = await create('/ledger/journals', { code: 'OPEN', name: 'Opening journal', type: 'opening' });
     await create('/ledger/years', { name: 'Fiscal 2026', start: '2026-01-01' });
@@ -74,7 +74,7 @@ test('two Saudi onboarding datasets keep opening stock, trade items and ledger t
     }
     await create('/ledger/journals', { code: 'STK', name: 'Inventory journal', type: 'inventory' });
     const warehouse = await create('/inventory/warehouses', { code: 'RUH', name: 'Riyadh warehouse', branchId: selection.branchId });
-    await create('/inventory/locations', { code: 'BIN', name: 'Opening bin', warehouseId: warehouse.id });
+    const location = await create('/inventory/locations', { code: 'BIN', name: 'Opening bin', warehouseId: warehouse.id });
     const openingStock = await csv('/inventory/opening-stock', {
       date: '2026-01-01', reference: 'Opening stock ' + tag, idempotencyKey: randomUUID(),
       csv: 'sku,warehouseCode,locationCode,quantity,inboundValue,traceCode,expiresOn\nBOX,RUH,BIN,'
@@ -99,7 +99,58 @@ test('two Saudi onboarding datasets keep opening stock, trade items and ledger t
     const postedTrade = await client.post(company + '/treasury/opening-items/' + openingTrade.id + '/post',{ headers,data:{} });
     expect(postedTrade.status()).toBe(200);
     expect(await postedTrade.json()).toMatchObject({ status:'posted',ledgerEntryId:expect.any(String) });
-    return company;
+    async function prepareBurst() {
+      const offset = await create('/ledger/accounts', { code: '2050', name: 'Goods received', type: 'liability', parentId: null, postable: true });
+      expect((await client.patch(company + '/ledger/posting-accounts/goodsReceived', {
+        headers, data: { accountId: offset.id },
+      })).status()).toBe(200);
+      const general = await create('/ledger/journals', { code: 'GEN', name: 'General', type: 'general' });
+      const { rows: [product] } = await (await client.get(company + '/master/products')).json();
+      const stockIds: string[] = [];
+      const journalIds: string[] = [];
+      for (let index = 1; index <= 4; index++) {
+        const stock = await create('/inventory/documents', {
+          idempotencyKey: randomUUID(), kind: 'receipt', date: '2026-01-10', reference: 'Capacity receipt ' + index,
+          lines: [{ productId: product.id, unitId: unit.id, destinationId: location.id, quantity: '1', inboundValue: '10' }],
+        });
+        const entry = await create('/ledger/entries', {
+          idempotencyKey: randomUUID(), date: '2026-01-10', description: 'Capacity journal ' + index,
+          journalId: general.id, currency: 'SAR',
+          lines: [{ accountId: bank.id, debit: '2.50', credit: '0' }, { accountId: equity.id, debit: '0', credit: '2.50' }],
+        });
+        stockIds.push(stock.id);
+        journalIds.push(entry.id);
+      }
+      return async () => {
+        const [receipts, entries] = await Promise.all([
+          Promise.all([...stockIds, stockIds[0]].map(async (id) => {
+            const started = performance.now();
+            const response = await client.patch(company + '/inventory/documents/' + id + '/post', { headers, data: {} });
+            expect(response.status(), 'stock receipt posting').toBe(200);
+            const { ledgerEntryId, status } = await response.json();
+            expect(status).toBe('posted');
+            expect(ledgerEntryId).toEqual(expect.any(String));
+            return { ledgerEntryId: ledgerEntryId as string, durationMs: performance.now() - started };
+          })),
+          Promise.all([...journalIds, journalIds[0]].map(async (id) => {
+            const started = performance.now();
+            const response = await client.post(company + '/ledger/entries/' + id + '/post', { headers, data: {} });
+            expect(response.status(), 'direct journal posting').toBe(201);
+            const { number, status } = await response.json();
+            expect(status).toBe('posted');
+            return { number: number as string, durationMs: performance.now() - started };
+          })),
+        ]);
+        const stock = receipts.map(({ ledgerEntryId }) => ledgerEntryId);
+        const journals = entries.map(({ number }) => number);
+        expect(new Set(stock).size).toBe(4);
+        expect(stock[4]).toBe(stock[0]);
+        expect([...new Set(journals)].sort()).toEqual(['GEN-000001', 'GEN-000002', 'GEN-000003', 'GEN-000004']);
+        expect(journals[4]).toBe(journals[0]);
+        return { stock, durations: [...receipts, ...entries].map(({ durationMs }) => durationMs) };
+      };
+    }
+    return { company, prepareBurst };
   }
 
   try {
@@ -108,9 +159,9 @@ test('two Saudi onboarding datasets keep opening stock, trade items and ledger t
       load(right,'ب',{ total:'842.7500',openingQuantity:'5',stockValue:'83.2500',receivableValue:'75.0000',payableValue:'37.0000' }),
     ]);
     for (const { client,company,other,tag,total,assets,equity,quantity,value,receivables,payables } of [
-      { client:left,company:first,other:second,tag:'أ',total:'198.7500',assets:'186.7500',equity:'174.7500',quantity:'2',value:'41.5',
+      { client:left,company:first.company,other:second.company,tag:'أ',total:'198.7500',assets:'186.7500',equity:'174.7500',quantity:'2',value:'41.5',
         receivables:'20.0000',payables:'12.0000' },
-      { client:right,company:second,other:first,tag:'ب',total:'1038.0000',assets:'1001.0000',equity:'964.0000',quantity:'5',value:'83.25',
+      { client:right,company:second.company,other:first.company,tag:'ب',total:'1038.0000',assets:'1001.0000',equity:'964.0000',quantity:'5',value:'83.25',
         receivables:'75.0000',payables:'37.0000' },
     ] as const) {
       const read = async (path: string) => {
@@ -134,6 +185,33 @@ test('two Saudi onboarding datasets keep opening stock, trade items and ledger t
       const report = await read(reportPath);
       expect(report).toMatchObject({ currency:'SAR',trial:{ debit:total,credit:total },balance:{ assets,liabilities:payables,equity } });
     }
+    const postBursts = await Promise.all([first.prepareBurst(), second.prepareBurst()]);
+    const started = performance.now();
+    const [firstResult, secondResult] = await Promise.all(postBursts.map((run) => run()));
+    const elapsed = performance.now() - started;
+
+    for (const { client, company, stock, trial, assets, liabilities, equity, quantity, value } of [
+      { client: left, company: first.company, stock: firstResult.stock,
+        trial: '248.7500', assets: '236.7500', liabilities: '52.0000', equity: '184.7500', quantity: '6', value: '81.5' },
+      { client: right, company: second.company, stock: secondResult.stock,
+        trial: '1088.0000', assets: '1051.0000', liabilities: '77.0000', equity: '974.0000', quantity: '9', value: '123.25' },
+    ]) {
+      const [report, valuation, entries] = await Promise.all(
+        [reportPath, '/inventory/valuation', '/ledger/entries'].map((route) => client.get(company + route)),
+      );
+      expect([report.status(), valuation.status(), entries.status()]).toEqual([200, 200, 200]);
+      expect(await report.json()).toMatchObject({ trial: { debit: trial, credit: trial }, balance: { assets, liabilities, equity } });
+      expect((await valuation.json()).rows).toMatchObject([{ quantity, value }]);
+      const ledger = await entries.json();
+      expect(ledger.total).toBe(11);
+      expect(ledger.rows).toEqual(expect.arrayContaining([...new Set(stock)].map((id) => expect.objectContaining({ id, status: 'posted' }))));
+      expect(ledger.rows.every(({ status }: { status: string }) => status === 'posted')).toBe(true);
+    }
+    const durations = [...firstResult.durations, ...secondResult.durations];
+    console.log(JSON.stringify({
+      event: 'verification.distributor.postingBurst', attempts: durations.length, tenants: 2,
+      elapsedMs: Math.round(elapsed), maxRequestMs: Math.round(Math.max(...durations)),
+    }));
   } finally {
     await left.dispose();
     await right.dispose();
