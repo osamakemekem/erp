@@ -21,7 +21,7 @@ type ShipmentKind = 'delivery' | 'returnGoods';
 type ShipmentLine = { id: string; orderLineId: string; originalLineId: string | null; quantity: string };
 type Shipment = { id: string; kind: ShipmentKind; number: string; date: string; reference: string; stockDocumentId: string | null; lines: ShipmentLine[] };
 type InvoiceLine = { id: string; deliveryLineId: string; originalLineId: string | null; returnLineId: string | null;
-  quantity: string; net: string; tax: string };
+  quantity: string; net: string; tax: string; stockBranchSnapshot?: { name: string; code: string; addressCity?: string } | null };
 type EInvoiceStatus = { id: string; mode: 'preprod' | 'production'; state: 'queued' | 'sending' | 'submitted' | 'valid' | 'rejected' | 'review';
   documentId: string | null; reason: string | null };
 type SellerSnapshot = { name: string; commercialRegistration?: string; taxRegistration?: string; addressStreet?: string;
@@ -444,7 +444,13 @@ function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
         <tbody>{invoice.lines.map((line) => {
           const item = linesByDelivery.get(line.deliveryLineId);
           return <tr key={line.id}>
-            <th scope="row">{item ? <><bdi>{item.snapshotSku}</bdi> · {item.snapshotName}</> : t(['البند غير متاح', 'Item unavailable'])}</th>
+            <th scope="row">{item ? <><bdi>{item.snapshotSku}</bdi> · {item.snapshotName}</> : t(['البند غير متاح', 'Item unavailable'])}
+              {line.stockBranchSnapshot && <div>
+                {t(invoice.kind === 'creditNote' ? ['فرع المرتجع', 'Return branch'] : ['فرع التسليم', 'Dispatch branch'])}
+                {' · '}{line.stockBranchSnapshot.name} · <bdi>{line.stockBranchSnapshot.code}</bdi>
+                {line.stockBranchSnapshot.addressCity && <> · {line.stockBranchSnapshot.addressCity}</>}
+              </div>}
+            </th>
             <td><bdi>{line.quantity} {item?.snapshotUnit}</bdi></td>
             <td><bdi>{line.net} {invoice.currency}</bdi></td>
             <td><bdi>{line.tax} {invoice.currency}</bdi></td>

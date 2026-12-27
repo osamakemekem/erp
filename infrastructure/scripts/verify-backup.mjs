@@ -91,7 +91,7 @@ async function controlBalances(client) {
     where: { ledgerEntry: { status: 'posted' } },
     select: { id: true,tenantId: true,companyId: true,orderId: true,originalInvoiceId: true,kind: true,
       ledgerEntryId: true,receivableAccountId: true,currency: true,rate: true,total: true,baseTotal: true,dueDate: true,
-      sellerSnapshot: true },
+      sellerSnapshot: true, lines: { orderBy: { id: 'asc' }, select: { id: true, stockBranchSnapshot: true } } },
     orderBy: { id: 'asc' },
   });
   const bills = await client.vendorBill.findMany({
@@ -129,12 +129,15 @@ try {
     assert.ok(expectedBalances.valuation.length > 0,'Expected inventory valuations in the source fixture.');
     assert.ok(expectedBalances.invoices.length > 0,'Expected posted sales invoices or credits in the source fixture.');
     const invoicesById = new Map(expectedBalances.invoices.map((invoice) => [invoice.id, invoice]));
-    assert.ok(expectedBalances.invoices.some(({ kind, originalInvoiceId, sellerSnapshot }) => {
+    assert.ok(expectedBalances.invoices.some(({ kind, originalInvoiceId, sellerSnapshot, lines }) => {
       const original = invoicesById.get(originalInvoiceId);
       const seller = original?.sellerSnapshot;
       return kind === 'creditNote' && seller?.taxRegistration && sellerSnapshot?.taxRegistration
-        && seller.addressCity && sellerSnapshot.addressCity && seller.addressCity !== sellerSnapshot.addressCity;
-    }), 'Expected a posted invoice and linked credit with distinct historical seller addresses in the source fixture.');
+        && seller.addressCity && sellerSnapshot.addressCity && seller.addressCity !== sellerSnapshot.addressCity
+        && original.lines.some(({ stockBranchSnapshot: dispatch }) => lines.some(({ stockBranchSnapshot: returned }) =>
+          dispatch?.id && dispatch.id === returned?.id && dispatch.addressCity && returned.addressCity
+          && dispatch.addressCity !== returned.addressCity));
+    }), 'Expected a posted invoice and linked credit with distinct historical seller and stock branch addresses.');
     assert.ok(expectedBalances.bills.length > 0,'Expected posted vendor bills or debits in the source fixture.');
     assert.ok(expectedBalances.openingItems.length > 0,'Expected posted opening trade items in the source fixture.');
     assert.ok(expectedBalances.allocations.some(({ invoiceId }) => invoiceId),'Expected an invoice settlement allocation.');
@@ -203,6 +206,7 @@ try {
   console.log(`Compared ${restoredBalances.ledger.length} posted account totals, ${restoredBalances.stock.length} stock balances and ${restoredBalances.valuation.length} valuations.`);
   console.log(`Compared ${restoredBalances.invoices.length} posted sales documents, ${restoredBalances.bills.length} posted vendor documents, ${restoredBalances.openingItems.length} posted opening trade items and ${restoredBalances.allocations.length} settlement allocations.`);
   console.log(`Compared ${restoredBalances.invoices.filter(({ sellerSnapshot }) => sellerSnapshot !== null).length} historical seller snapshots.`);
+  console.log(`Compared ${restoredBalances.invoices.flatMap(({ lines }) => lines).filter(({ stockBranchSnapshot }) => stockBranchSnapshot !== null).length} historical stock branch snapshots.`);
 } finally {
   await worker.close();
   await recovery.$disconnect();

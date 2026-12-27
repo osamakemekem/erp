@@ -357,6 +357,9 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
     timeZone: 'Asia/Riyadh', fiscalStartMonth: 1, commercialRegistration: '00012345', taxRegistration: 'FIXTURE-TAX' };
   const firstSeller = { ...sellerSettings, addressCity: 'الرياض', addressPostalCode: '01111' };
   await change('', firstSeller);
+  const branchPath = '/branches/' + distributionBranch.id;
+  const branchSettings = { code: 'RUH-D', name: 'Riyadh distribution' };
+  await change(branchPath, { ...branchSettings, addressCity: 'الرياض' });
   const invoice = await createOnceUnderContention(orderPath + '/invoices', 'Customer invoice fixture', { journalId: salesJournal.id,
     lines: [{ lineId: shipment.lines[0].id, quantity: '6' }] });
   expect(invoice).toMatchObject({ net: '420', tax: '63', total: '483', baseTotal: '483' });
@@ -366,6 +369,7 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
   expect(returnStock.lines[0].traceMovements).toMatchObject([{ quantity: '2', returnOfId: shippedLot.id }]);
   expect(await read(marginPath)).toMatchObject({ totals: { revenue: '420.0000',cost: '160.0000',grossMargin: '260.0000' } });
   await change('', { ...sellerSettings, addressCity: 'جدة', addressPostalCode: '02222' });
+  await change(branchPath, { ...branchSettings, addressCity: 'الخرج' });
   const credit = await createOnceUnderContention('/sales/invoices/' + invoice.id + '/credit-notes', 'Credit for two boxes', {
     journalId: salesJournal.id, lines: [{ lineId: returned.lines[0].id, quantity: '2' }] });
   expect(credit).toMatchObject({ originalInvoiceId: invoice.id, net: '140', tax: '21', total: '161' });
@@ -378,9 +382,11 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
   ]));
   expect(postedDocuments).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: invoice.id, currency: 'SAR', net: '420', tax: '63', total: '483',
-      lines: [expect.objectContaining({ deliveryLineId: shipment.lines[0].id, quantity: '6', net: '420', tax: '63' })] }),
+      lines: [expect.objectContaining({ deliveryLineId: shipment.lines[0].id, quantity: '6', net: '420', tax: '63',
+        stockBranchSnapshot: { id: distributionBranch.id, ...branchSettings, addressCity: 'الرياض' } })] }),
     expect.objectContaining({ id: credit.id, originalInvoiceId: invoice.id, currency: 'SAR', net: '140', tax: '21', total: '161',
-      lines: [expect.objectContaining({ deliveryLineId: shipment.lines[0].id, quantity: '2', net: '140', tax: '21' })] }),
+      lines: [expect.objectContaining({ deliveryLineId: shipment.lines[0].id, quantity: '2', net: '140', tax: '21',
+        stockBranchSnapshot: { id: distributionBranch.id, ...branchSettings, addressCity: 'الخرج' } })] }),
   ]));
   const margin = { revenue: '280.0000',cost: '160.0000',grossMargin: '120.0000' };
   expect(await read(marginPath + '&customerId=' + customer.id)).toMatchObject({ currency: 'SAR',total: 1,totals: margin,
