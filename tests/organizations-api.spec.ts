@@ -69,6 +69,18 @@ test('two tenants and multiple companies keep reads, writes, selections and expo
     const firstPath = '/tenants/' + first.tenantId + '/companies/' + first.companyId;
     const otherPath = '/tenants/' + other.tenantId + '/companies/' + other.companyId;
 
+    const tradingProfile = { commercialRegistration: '00012345', taxRegistration: 'TEST-9876' };
+    const saved = await send(left.client, firstPath, { ...company, ...tradingProfile }, 'PATCH');
+    expect(saved.status()).toBe(200);
+    expect(await saved.json()).toMatchObject(tradingProfile);
+    expect((await send(right.client, firstPath, { ...company, taxRegistration: null }, 'PATCH')).status()).toBe(404);
+    const legacyUpdate = await send(left.client, firstPath, company, 'PATCH');
+    expect(legacyUpdate.status()).toBe(200);
+    expect(await legacyUpdate.json()).toMatchObject(tradingProfile);
+    const cleared = await send(left.client, firstPath, { ...company, taxRegistration: null }, 'PATCH');
+    expect(cleared.status()).toBe(200);
+    expect(await cleared.json()).toMatchObject({ commercialRegistration: '00012345', taxRegistration: null });
+
     const extra = await send(left.client, '/tenants/' + first.tenantId + '/companies', { ...company, code: 'SOUTH', name: 'Southern Trading' });
     expect(extra.status()).toBe(201);
     const extraCompany = await extra.json();

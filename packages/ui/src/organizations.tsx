@@ -25,7 +25,8 @@ import { AnalyticsWorkspace } from './analytics';
 import { billingAmount,billingCadence,type PublicPlanPrice } from './platform-billing';
 
 type Branch = { id: string; name: string; code: string; canEdit?: boolean };
-type Company = Branch & { tenantId: string; baseCurrency: string; timeZone: string; fiscalStartMonth: number };
+type Company = Branch & { tenantId: string; baseCurrency: string; timeZone: string; fiscalStartMonth: number;
+  commercialRegistration?: string | null; taxRegistration?: string | null };
 type Tenant = { id: string; name: string; companies: Company[] };
 type Selection = { tenantId: string; companyId: string; branchId: string | null };
 type Workspace = {
@@ -60,6 +61,10 @@ const companyValues = (fields: FormData) => ({
   baseCurrency: read(fields, 'currency'),
   timeZone: read(fields, 'timeZone'),
   fiscalStartMonth: Number(fields.get('startMonth')),
+  ...(fields.has('commercialRegistration') && {
+    commercialRegistration: read(fields, 'commercialRegistration') || null,
+    taxRegistration: read(fields, 'taxRegistration') || null,
+  }),
 });
 
 function CompanyFields({ t, company }: { t: Translator; company?: Company }) {
@@ -396,6 +401,14 @@ export function OrganizationWorkspace() {
             : section === 'settings' ? capabilities?.manageCompany
               ? <form id="settings" className="enterprise-form" key={company.id} onSubmit={(event) => saveCompany(event, true)}>
                 <CompanyFields t={t} company={company} />
+                <div className="enterprise-fields">
+                  <label>{t(['السجل التجاري', 'Commercial registration'])}
+                    <input name="commercialRegistration" dir="ltr" maxLength={64} defaultValue={company.commercialRegistration ?? ''} />
+                  </label>
+                  <label>{t(['التسجيل الضريبي', 'Tax registration'])}
+                    <input name="taxRegistration" dir="ltr" maxLength={64} defaultValue={company.taxRegistration ?? ''} />
+                  </label>
+                </div>
                 <button type="submit" className="button button-solid" disabled={pending}><Settings2 size={16} aria-hidden="true" />{t(['حفظ الإعدادات', 'Save settings'])}</button>
               </form>
               : <dl id="settings" className="enterprise-fields">

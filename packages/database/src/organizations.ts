@@ -8,6 +8,8 @@ export type CompanySettings = {
   baseCurrency: string;
   timeZone: string;
   fiscalStartMonth: number;
+  commercialRegistration?: string | null;
+  taxRegistration?: string | null;
 };
 export type BranchDetails = { name: string; code: string };
 export type CompanyScope = { tenantId: string; companyId: string };
@@ -29,6 +31,7 @@ export class OrganizationError extends Error {
 const companyFields = {
   id: true, tenantId: true, name: true, code: true,
   baseCurrency: true, timeZone: true, fiscalStartMonth: true,
+  commercialRegistration: true, taxRegistration: true,
 } satisfies Prisma.OrgCompanySelect;
 const branchFields = { id: true, companyId: true, name: true, code: true } satisfies Prisma.OrgBranchSelect;
 

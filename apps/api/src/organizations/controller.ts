@@ -30,6 +30,13 @@ const companyForm = branchForm.extend({
   fiscalStartMonth: z.number().int().min(1).max(12),
 });
 const companyScope = z.object({ tenantId: id, companyId: id });
+const tradingIdentifier = z.string().trim().min(1).max(64)
+  .refine((value) => [...value].every((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127))
+  .nullable().optional();
+const companyUpdate = companyForm.extend({
+  commercialRegistration: tradingIdentifier,
+  taxRegistration: tradingIdentifier,
+});
 const workspaceScope = companyScope.strict().extend({ branchId: id.nullable() });
 const onboarding = z.strictObject({ idempotencyKey: id, tenantName: name, company: companyForm, branch: branchForm,priceId: id.optional() });
 const supportQuery = z.strictObject({ page: z.coerce.number().int().min(1).max(10000).default(1) });
@@ -140,7 +147,7 @@ export class OrganizationsController {
 
   @Patch('tenants/:tenantId/companies/:companyId')
   updateCompany(@Req() request: Request, @Param() params: unknown, @Body() body: unknown) {
-    return this.run(request, (store) => store.updateCompany(validate(companyScope, params), validate(companyForm, body)));
+    return this.run(request, (store) => store.updateCompany(validate(companyScope, params), validate(companyUpdate, body)));
   }
 
   @Post('tenants/:tenantId/companies/:companyId/branches')

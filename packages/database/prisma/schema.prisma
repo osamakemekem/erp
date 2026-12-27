@@ -1646,6 +1646,8 @@ model OrgCompany {
   baseCurrency    String     @db.Char(3)
   timeZone        String     @db.VarChar(64)
   fiscalStartMonth Int
+  commercialRegistration String? @db.VarChar(64)
+  taxRegistration String? @db.VarChar(64)
   createdAt       DateTime   @default(now()) @db.Timestamptz(3)
   branches        OrgBranch[]
   selections      OrgSelection[]
