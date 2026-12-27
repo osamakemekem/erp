@@ -4,7 +4,7 @@ Updated 2026-12-27. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 140 | 95 | 0 | 18 | 7 | 11 | 9 | 45 |
+| 14 | 1 | 141 | 96 | 0 | 19 | 7 | 10 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -52,6 +52,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P03-002.09 | Verified. An internal review download preserved the posted credit amounts, linked invoice and stored snapshots. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52147413041) |
 | P03-002.10 | Verified. The printable Arabic review copy preserved credit amounts and the original reference, and hid the print control in print media. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52148494809) |
 | P05-001.03 | Verified. Billing owner downloads preserved company trading identifiers and company and branch addresses after expiry and suspension. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52149467833) |
+| P05-002.01 | Verified. A suspended tenant's billing owner downloaded a paid subscription record that matched the recorded invoice. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52150442831) |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
 | P01-007.02 | Verified. Invalid workbook contents return HTTP 400. Reader deadlines and failures return HTTP 503 with bounded operational logging. Three Jest and nine focused restricted API tests passed. |
 | P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |
