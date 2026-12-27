@@ -4,7 +4,7 @@ Updated 2026-12-27. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 131 | 86 | 0 | 18 | 7 | 11 | 9 | 45 |
+| 14 | 1 | 132 | 87 | 0 | 18 | 7 | 11 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -43,6 +43,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P03-002.01 | Verified. One SAR fixture reconciled traced receiving, sales, linked returns, treasury allocations and the ledger. [Demo](SAUDI-DISTRIBUTOR-DEMO.md) |
 | P03-002.02 | Verified. Restricted Chromium confirmed the posted invoice and credit breakdown in English and Arabic at 390 px. The restricted Saudi API fixture verified the posted SAR line amounts and original invoice relationship. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52076040818) passed. |
 | P03-002.03 | Verified. Restricted Saudi API fixtures verified split invoices, the four-decimal partial-credit remainder, exact replays and final reconciliation of customer statements, stock and the ledger. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52106041602) passed. |
+| P03-002.04 | Verified. The company settings API preserved omitted trading identifiers and rejected cross-tenant updates. The additive migration and restricted integration passed. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52107879434) |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
 | P01-007.02 | Verified. Invalid workbook contents return HTTP 400. Reader deadlines and failures return HTTP 503 with bounded operational logging. Three Jest and nine focused restricted API tests passed. |
 | P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |
