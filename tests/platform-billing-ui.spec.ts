@@ -190,6 +190,18 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     const download = await downloadEvent;
     expect(download.suggestedFilename()).toBe('organization-' + tenantId + '.json');
     expect(JSON.parse(await readFile(await download.path(),'utf8'))).toMatchObject(expectedSnapshot);
+    const paidInvoice = await database.platformBillingInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    const paymentEvent = page.waitForEvent('download');
+    await page.getByRole('row').filter({ hasText: paidInvoice.number })
+      .getByRole('button', { name: 'Download payment record', exact: true }).click();
+    const paymentDownload = await paymentEvent;
+    expect(paymentDownload.suggestedFilename()).toBe(paidInvoice.number + '-payment-record.json');
+    expect(JSON.parse(await readFile(await paymentDownload.path(), 'utf8'))).toEqual({
+      formatVersion: 1, purpose: 'subscription-payment-record', number: paidInvoice.number,
+      periodStart: paidInvoice.periodStart.toISOString(), periodEnd: paidInvoice.periodEnd.toISOString(),
+      currency: paidInvoice.currency, amountMinor: paidInvoice.amountMinor, status: 'paid',
+      paidAt: paidInvoice.paidAt?.toISOString(),
+    });
     expect((await setStatus('active')).status()).toBe(200);
     expect((await request.get(employeePath)).status()).toBe(200);
     expect((await request.get(analytics)).status()).toBe(200);

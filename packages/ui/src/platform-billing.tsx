@@ -11,7 +11,16 @@ export type PublicPlanPrice = { id: string; code: string; planName: string; plan
 type Price = Pick<PublicPlanPrice,'id' | 'code' | 'currency' | 'amountMinor' | 'interval' | 'trialDays'> & { active: boolean };
 type Checkout = { id: string; mode: 'test' | 'live'; status: keyof typeof states; url: string | null; providerOrder: string | null };
 type Invoice = { id: string; number: string; periodStart: string; periodEnd: string; status: keyof typeof states;
-  currency: string; amountMinor: number; checkouts?: Checkout[] };
+  currency: string; amountMinor: number; paidAt?: string | null; checkouts?: Checkout[] };
+
+function downloadBillingJson(filename: string, data: unknown) {
+  const address = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = address;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(address), 1000);
+}
 type Subscription = { id: string; tenantId: string; tenantName: string; status: keyof typeof states; serviceUntil: string;
   graceUntil: string; cancelAtEnd: boolean; price: Price; nextPrice: Price | null; invoices?: Invoice[] };
 type OwnerData = { subscriptions: Subscription[]; prices: PublicPlanPrice[]; checkoutAvailable: boolean;
@@ -93,12 +102,7 @@ export function BillingOwnerWorkspace() {
     setBusy(true);setError(false);
     try {
       const snapshot = await request<unknown>(base + '/' + tenantId + '/organization-export');
-      const address = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
-      const link = document.createElement('a');
-      link.href = address;
-      link.download = 'organization-' + tenantId + '.json';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(address), 1000);
+      downloadBillingJson('organization-' + tenantId + '.json', snapshot);
     } catch { setError(true); }
     finally { setBusy(false); }
   }
@@ -163,6 +167,7 @@ export function BillingOwnerWorkspace() {
         <tbody>{invoices.map((invoice) => {
           const payable = invoice.status === 'open';
           const attempt = invoice.checkouts?.[0];
+          const paidAt = invoice.status === 'paid' ? invoice.paidAt : null;
           return <tr key={invoice.id}><td><bdi>{invoice.number}</bdi></td>
             <td><bdi>{invoice.periodStart.slice(0,10)} – {invoice.periodEnd.slice(0,10)}</bdi></td><td><bdi>{billingAmount(invoice)}</bdi></td>
             <td>{t(states[invoice.status])}{attempt?.mode === 'test' && ' · ' + t(['دفع تجريبي','Test payment'])}</td>
@@ -173,7 +178,13 @@ export function BillingOwnerWorkspace() {
                 <button type="button" className="button button-solid" disabled={busy} onClick={() => void save('/invoices/' + invoice.id + '/checkout','POST',{
                   idempotencyKey: crypto.randomUUID(),
                 })}>{t(['إنشاء رابط الدفع','Create checkout link'])}</button>}
-              {attempt?.status === 'review' && <span>{t(states.review)}</span>}</td>
+              {attempt?.status === 'review' && <span>{t(states.review)}</span>}
+              {paidAt && <button type="button" className="button button-subtle" onClick={() => downloadBillingJson(
+                invoice.number.replace(/[^A-Za-z0-9_-]/g, '_') + '-payment-record.json',
+                { formatVersion: 1, purpose: 'subscription-payment-record', number: invoice.number,
+                  periodStart: invoice.periodStart, periodEnd: invoice.periodEnd, currency: invoice.currency,
+                  amountMinor: invoice.amountMinor, status: 'paid', paidAt },
+              )}>{t(['تنزيل سجل الدفع', 'Download payment record'])}</button>}</td>
           </tr>;
         })}</tbody>
       </table></div>
