@@ -427,6 +427,72 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
     '1100': '572.0000', '1200': '240.0000', '1300': '0.0000', '2200': '-210.0000',
   });
 
+  const roundingDate = '2026-02-15';
+  const roundingEvent = () => ({ idempotencyKey: randomUUID(), date: roundingDate });
+  const roundingOrder = await create(sales, {
+    ...roundingEvent(), kind: 'order', customerId: customer.id, currency: 'SAR',
+    lines: [{ ...item, quantity: '3', unitPrice: '1.2344' }],
+  });
+  expect(roundingOrder.lines).toMatchObject([{ net: '3.7032', tax: '0.5555', total: '4.2587' }]);
+  const roundingPath = sales + '/' + roundingOrder.id;
+  await change(roundingPath + '/decision', { status: 'submitted' });
+  await change(roundingPath + '/approve', {
+    date: roundingDate, locations: { [roundingOrder.lines[0].id]: dispatchLocation.id },
+  });
+  const roundingShipment = await create(roundingPath + '/deliveries', {
+    ...roundingEvent(), reference: 'Split billing dispatch', lines: [{ lineId: roundingOrder.lines[0].id, quantity: '3' }],
+  });
+  const shipmentLineId = roundingShipment.lines[0].id;
+  const invoicePart = (quantity: string) => create(roundingPath + '/invoices', {
+    ...roundingEvent(), reference: 'Split billing ' + quantity, journalId: salesJournal.id,
+    lines: [{ lineId: shipmentLineId, quantity }],
+  });
+  const firstPart = await invoicePart('2');
+  const finalPart = await invoicePart('1');
+  expect(firstPart).toMatchObject({ net: '2.4688', tax: '0.3703', total: '2.8391' });
+  expect(finalPart).toMatchObject({ net: '1.2344', tax: '0.1852', total: '1.4196' });
+
+  const creditBox = async (originalInvoiceId: string, sequence: number) => {
+    const returnedBox = await create(roundingPath + '/returns', {
+      ...roundingEvent(), reference: 'Split billing return ' + sequence,
+      lines: [{ lineId: shipmentLineId, quantity: '1', traceInputs: [{ code: 'RUH-26-01', quantity: '1' }] }],
+    });
+    const route = '/sales/invoices/' + originalInvoiceId + '/credit-notes';
+    const data = {
+      ...roundingEvent(), reference: 'Split billing credit ' + sequence, journalId: salesJournal.id,
+      lines: [{ lineId: returnedBox.lines[0].id, quantity: '1' }],
+    };
+    const note = await create(route, data);
+    expect((await create(route, data)).id).toBe(note.id);
+    return note;
+  };
+  const firstCredit = await creditBox(firstPart.id, 1);
+  const completingCredit = await creditBox(firstPart.id, 2);
+  expect(firstCredit).toMatchObject({ originalInvoiceId: firstPart.id, net: '1.2344', tax: '0.1852', total: '1.4196' });
+  expect(completingCredit).toMatchObject({ originalInvoiceId: firstPart.id, net: '1.2344', tax: '0.1851', total: '1.4195' });
+  const remaining = await read('/treasury/open?kind=collection&date=' + roundingDate);
+  expect(remaining.rows).toMatchObject([{ id: finalPart.id, balance: '1.4196' }]);
+
+  const finalCredit = await creditBox(finalPart.id, 3);
+  expect(finalCredit).toMatchObject({ originalInvoiceId: finalPart.id, net: '1.2344', tax: '0.1852', total: '1.4196' });
+  const [roundingLedger, roundingStock, roundingReceivables, roundingStatement, roundingDetails] = await Promise.all([
+    read('/ledger/reports?from=2026-02-01&to=2026-02-28'),
+    read('/inventory/valuation?productId=' + product.id),
+    read('/treasury/open?kind=collection&date=' + roundingDate),
+    read('/treasury/statements?kind=collection&contactId=' + customer.id + '&from=2026-02-01&to=2026-02-28'),
+    read(roundingPath),
+  ]);
+  expect(roundingDetails.invoices).toHaveLength(5);
+  expect(roundingReceivables.rows).toEqual([]);
+  expect(roundingStatement).toMatchObject({ closing: '0.0000' });
+  expect(roundingStatement.rows.map(({ amount }) => amount).sort()).toEqual([
+    '-1.4195', '-1.4196', '-1.4196', '1.4196', '2.8391',
+  ]);
+  expect(roundingLedger.profit).toMatchObject({ revenue: '0.0000', expenses: '0.0000', net: '0.0000' });
+  expect(roundingLedger.balance).toEqual(closedLedger.balance);
+  expect(roundingLedger.trial.debit).toBe(roundingLedger.trial.credit);
+  expect(roundingStock.rows).toMatchObject([{ productId: product.id, value: '240', quantity: '6' }]);
+
   const closeJournal = await journal('GEN', 'General ledger', 'general');
   const retainedEarnings = await account('3200', 'Retained earnings', 'equity');
   const closePath = '/ledger/years/' + fiscal.id;
