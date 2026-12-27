@@ -228,7 +228,15 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     expect((await request.patch(billing + '/' + tenantId + '/subscription',{ headers: companyHeaders,data: { action: 'resume' } })).status()).toBe(200);
     expect(await subscription()).toMatchObject({ cancelAtEnd: false });
 
+    const otherEnrollment = await request.post(workspace + '/onboarding',{ headers: companyHeaders,data: {
+      ...enrollmentBody, idempotencyKey: randomUUID(), tenantName: 'Other customer ' + suffix,
+    } });
+    expect(otherEnrollment.status(),await otherEnrollment.text()).toBe(201);
+    const { tenantId: otherTenantId } = await otherEnrollment.json();
+    const otherSubscription = await database.platformSubscription.findUniqueOrThrow({ where: { tenantId: otherTenantId } });
     await page.reload();
+    const billingOrganization = page.getByRole('combobox',{ name: 'Organization',exact: true });
+    await billingOrganization.selectOption(tenantId);
     await expect(page.getByRole('table',{ name: 'Subscription invoices' })).toContainText('7200.00 EGP');
     await expect(page.getByRole('table',{ name: 'Subscription invoices' })).toContainText('Paid');
     await database.platformBillingInvoice.createMany({ data: Array.from({ length: 20 }, (_, index) => ({
@@ -238,7 +246,14 @@ test('a new subscriber configures its workspace, receives entitlements and renew
       amountMinor: paidInvoice.amountMinor, currency: paidInvoice.currency,
       createdAt: new Date(paidInvoice.createdAt.getTime() + (index + 1) * 1000),
     })) });
+    const otherInvoice = 'OTHER-HISTORY-' + suffix;
+    await database.platformBillingInvoice.create({ data: {
+      tenantId: otherTenantId, subscriptionId: otherSubscription.id, priceId: otherSubscription.priceId,
+      number: otherInvoice, status: 'voided', periodStart: paidInvoice.periodStart, periodEnd: paidInvoice.periodEnd,
+      amountMinor: paidInvoice.amountMinor, currency: paidInvoice.currency,
+    } });
     await page.reload();
+    await billingOrganization.selectOption(tenantId);
     const invoiceTable = page.getByRole('table',{ name: 'Subscription invoices' });
     const invoicePages = page.getByRole('navigation',{ name: 'Subscription invoice pages' });
     await expect(invoiceTable).toContainText('HISTORY-' + suffix + '-19');
@@ -250,6 +265,15 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     await expect(invoicePages.getByRole('button',{ name: 'Next' })).toBeDisabled();
     await invoicePages.getByRole('button',{ name: 'Previous' }).click();
     await expect(invoiceTable).toContainText('HISTORY-' + suffix + '-19');
+    await invoicePages.getByRole('button',{ name: 'Next' }).click();
+    await expect(invoiceTable).toContainText(paidInvoice.number);
+    await billingOrganization.selectOption(otherTenantId);
+    await expect(invoiceTable).toContainText(otherInvoice);
+    await expect(invoiceTable).not.toContainText(paidInvoice.number);
+    await expect(invoicePages).toHaveCount(0);
+    await billingOrganization.selectOption(tenantId);
+    await expect(invoiceTable).toContainText('HISTORY-' + suffix + '-19');
+    await expect(invoiceTable).not.toContainText(otherInvoice);
     await loginPage(page,'platform',operator);
     const switchLanguage = page.getByRole('button',{ name: 'تبديل اللغة' });
     if (await switchLanguage.isVisible()) await switchLanguage.click();
