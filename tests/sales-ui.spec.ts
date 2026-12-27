@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { expect, request as clients, test } from '@playwright/test';
 import { processEInvoice } from '../apps/worker/dist/e-invoice-jobs.js';
 import { PrismaClient } from '../packages/database/dist/index.js';
@@ -227,6 +228,19 @@ test('sales converts an accepted priced quotation into one audited sales order',
   });
   await expect(creditRecord.getByText(/Original invoice/)).toContainText(invoice.number);
   await expect(creditRecord).toContainText('22 EGP');
+  const review = page.waitForEvent('download');
+  await creditRecord.getByRole('button', { name: 'Download for internal review' }).click();
+  const downloaded = await review;
+  expect(downloaded.suggestedFilename()).toBe(credit.number + '-internal-review.json');
+  const file = JSON.parse(await readFile(await downloaded.path(), 'utf8'));
+  expect(file).toMatchObject({
+    formatVersion: 1, purpose: 'internal-review', kind: 'creditNote', number: credit.number,
+    originalInvoice: invoice.number, date, currency: 'EGP', net: '20', tax: '2', total: '22',
+    seller: credit.sellerSnapshot, buyer: credit.buyerSnapshot,
+    lines: [{ sku: 'STOCK', name: 'Stock product', unit: 'EA', quantity: '1', net: '20', tax: '2',
+      stockBranch: credit.lines[0].stockBranchSnapshot }],
+  });
+  expect(file).not.toHaveProperty('eInvoices');
 
   const desktopViewport = page.viewportSize()!;
   await page.setViewportSize({ width: 390, height: 844 });

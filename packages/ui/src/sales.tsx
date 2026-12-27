@@ -417,6 +417,33 @@ function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
   const label = title + ' · ' + invoice.number;
   const seller = invoice.sellerSnapshot;
   const buyer = invoice.buyerSnapshot;
+  function downloadReview() {
+    const data = {
+      formatVersion: 1,
+      purpose: 'internal-review',
+      kind: invoice.kind,
+      number: invoice.number,
+      date: invoice.date.slice(0, 10),
+      originalInvoice: originalNumber ?? null,
+      currency: invoice.currency,
+      net: invoice.net,
+      tax: invoice.tax,
+      total: invoice.total,
+      seller: seller ?? null,
+      buyer: buyer ?? null,
+      lines: invoice.lines.map(({ deliveryLineId, quantity, net, tax, stockBranchSnapshot }) => {
+        const item = linesByDelivery.get(deliveryLineId);
+        return { sku: item?.snapshotSku ?? null, name: item?.snapshotName ?? null,
+          unit: item?.snapshotUnit ?? null, quantity, net, tax, stockBranch: stockBranchSnapshot ?? null };
+      }),
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = invoice.number.replace(/[^A-Za-z0-9_-]/g, '_') + '-internal-review.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   return <details>
     <summary>{title} · <bdi>{invoice.number}</bdi></summary>
     <p>{t(dateLabel)} · <bdi>{invoice.date.slice(0, 10)}</bdi>
@@ -443,6 +470,9 @@ function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
         <dt>{t(['الرقم الضريبي للمشتري', 'Buyer tax number'])}</dt><dd><bdi>{buyer.taxNumber}</bdi></dd>
       </>}
     </dl>}
+    <button type="button" className="button button-subtle" onClick={downloadReview}>
+      {t(['تنزيل للمراجعة الداخلية', 'Download for internal review'])}
+    </button>
     <div className="enterprise-table-wrap" role="region" aria-label={label} tabIndex={0}>
       <table className="enterprise-table">
         <thead><tr>
