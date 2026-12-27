@@ -353,6 +353,10 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
   expect(await read(dispatchBalance)).toMatchObject({ rows: [{ onHand: '2', reserved: '0' }] });
   expect((await request.post(path + orderPath + '/deliveries', { headers, data: { ...event(), reference: 'Closed remainder',
     lines: [{ lineId: order.lines[0].id, quantity: '1' }] } })).status()).toBe(409);
+  const sellerSettings = { name: 'شركة التوزيع التجريبية', code: 'SA-DEMO', baseCurrency: 'SAR',
+    timeZone: 'Asia/Riyadh', fiscalStartMonth: 1, commercialRegistration: '00012345', taxRegistration: 'FIXTURE-TAX' };
+  const firstSeller = { ...sellerSettings, addressCity: 'الرياض', addressPostalCode: '01111' };
+  await change('', firstSeller);
   const invoice = await createOnceUnderContention(orderPath + '/invoices', 'Customer invoice fixture', { journalId: salesJournal.id,
     lines: [{ lineId: shipment.lines[0].id, quantity: '6' }] });
   expect(invoice).toMatchObject({ net: '420', tax: '63', total: '483', baseTotal: '483' });
@@ -361,10 +365,17 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
   const returnStock = await read('/inventory/documents/' + returned.stockDocumentId);
   expect(returnStock.lines[0].traceMovements).toMatchObject([{ quantity: '2', returnOfId: shippedLot.id }]);
   expect(await read(marginPath)).toMatchObject({ totals: { revenue: '420.0000',cost: '160.0000',grossMargin: '260.0000' } });
+  await change('', { ...sellerSettings, addressCity: 'جدة', addressPostalCode: '02222' });
   const credit = await createOnceUnderContention('/sales/invoices/' + invoice.id + '/credit-notes', 'Credit for two boxes', {
     journalId: salesJournal.id, lines: [{ lineId: returned.lines[0].id, quantity: '2' }] });
   expect(credit).toMatchObject({ originalInvoiceId: invoice.id, net: '140', tax: '21', total: '161' });
   const postedDocuments = (await read(orderPath)).invoices;
+  expect(postedDocuments).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: invoice.id, sellerSnapshot: { name: sellerSettings.name, commercialRegistration: '00012345',
+      taxRegistration: 'FIXTURE-TAX', addressCity: 'الرياض', addressPostalCode: '01111' } }),
+    expect.objectContaining({ id: credit.id, sellerSnapshot: { name: sellerSettings.name, commercialRegistration: '00012345',
+      taxRegistration: 'FIXTURE-TAX', addressCity: 'جدة', addressPostalCode: '02222' } }),
+  ]));
   expect(postedDocuments).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: invoice.id, currency: 'SAR', net: '420', tax: '63', total: '483',
       lines: [expect.objectContaining({ deliveryLineId: shipment.lines[0].id, quantity: '6', net: '420', tax: '63' })] }),

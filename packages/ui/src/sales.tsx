@@ -24,7 +24,10 @@ type InvoiceLine = { id: string; deliveryLineId: string; originalLineId: string 
   quantity: string; net: string; tax: string };
 type EInvoiceStatus = { id: string; mode: 'preprod' | 'production'; state: 'queued' | 'sending' | 'submitted' | 'valid' | 'rejected' | 'review';
   documentId: string | null; reason: string | null };
+type SellerSnapshot = { name: string; commercialRegistration?: string; taxRegistration?: string; addressStreet?: string;
+  addressDistrict?: string; addressCity?: string; addressBuilding?: string; addressPostalCode?: string; addressAdditionalNumber?: string };
 type Invoice = { id: string; kind: 'invoice' | 'creditNote'; number: string; date: string; currency: string;
+  sellerSnapshot?: SellerSnapshot | null;
   net: string; tax: string; total: string; originalInvoiceId: string | null; ledgerEntryId: string | null;
   lines: InvoiceLine[]; commission?: { amount: string; percent: string } | null; eInvoices: EInvoiceStatus[] };
 type PostingKind = ShipmentKind | Invoice['kind'];
@@ -411,11 +414,27 @@ function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
   const { t } = usePreferences();
   const title = t(['المبالغ المرحلة', 'Posted amounts']);
   const label = title + ' · ' + invoice.number;
+  const seller = invoice.sellerSnapshot;
   return <details>
     <summary>{title} · <bdi>{invoice.number}</bdi></summary>
     <p>{t(dateLabel)} · <bdi>{invoice.date.slice(0, 10)}</bdi>
       {originalNumber && <> · {t(['الفاتورة الأصلية', 'Original invoice'])} · <bdi>{originalNumber}</bdi></>}
     </p>
+    {seller && <dl>
+      <dt>{t(['البائع وقت الترحيل', 'Seller at posting'])}</dt><dd>{seller.name}</dd>
+      {seller.commercialRegistration && <>
+        <dt>{t(['السجل التجاري', 'Commercial registration'])}</dt><dd><bdi>{seller.commercialRegistration}</bdi></dd>
+      </>}
+      {seller.taxRegistration && <>
+        <dt>{t(['التسجيل الضريبي', 'Tax registration'])}</dt><dd><bdi>{seller.taxRegistration}</bdi></dd>
+      </>}
+      {(seller.addressStreet || seller.addressDistrict || seller.addressCity || seller.addressBuilding ||
+        seller.addressPostalCode || seller.addressAdditionalNumber) && <>
+        <dt>{t(['عنوان البائع', 'Seller address'])}</dt>
+        <dd>{[seller.addressBuilding, seller.addressStreet, seller.addressDistrict, seller.addressCity,
+          seller.addressPostalCode, seller.addressAdditionalNumber].filter(Boolean).join(' · ')}</dd>
+      </>}
+    </dl>}
     <div className="enterprise-table-wrap" role="region" aria-label={label} tabIndex={0}>
       <table className="enterprise-table">
         <thead><tr>
