@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { createServer } from 'node:net';
+import { createConnection, createServer } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../../apps/api/dist/app.js';
 import { createDependencies } from '../../apps/api/dist/dependencies.js';
 import { parseEnv } from '../../apps/api/dist/env.js';
@@ -45,4 +47,74 @@ try {
   }
 } finally {
   await new Promise((resolve) => rejected.close(resolve));
+}
+
+let forwarding = false;
+const sockets = new Set();
+let stalledConnections = 0;
+const relay = createServer((socket) => {
+  sockets.add(socket);
+  socket.on('error', () => socket.destroy());
+  socket.on('close', () => sockets.delete(socket));
+  if (!forwarding) {
+    stalledConnections += 1;
+    return;
+  }
+  const upstream = createConnection({
+    host: postgres.hostname.replace(/^\[|\]$/g, ''), port: Number(postgres.port || 5432),
+  });
+  upstream.on('error', () => socket.destroy());
+  socket.on('close', () => upstream.destroy());
+  upstream.on('close', () => socket.destroy());
+  socket.pipe(upstream).pipe(socket);
+});
+relay.listen(0, '127.0.0.1');
+await once(relay, 'listening');
+try {
+  const target = new URL(postgres);
+  target.hostname = '127.0.0.1';
+  target.port = String(relay.address().port);
+  target.searchParams.set('connect_timeout', '10');
+  const env = parseEnv({
+    NODE_ENV: 'development', AUTH_SECRET: randomBytes(32).toString('base64url'),
+    DATABASE_URL: target.href, REDIS_URL: redis.href,
+    CORS_ORIGINS: 'http://127.0.0.1:3500',
+  });
+  const dependencies = createDependencies(env);
+  const app = await createApp(env, dependencies.probe, dependencies);
+  try {
+    await app.listen(0, '127.0.0.1');
+    const health = await app.getUrl() + '/api/v1/health';
+    const readiness = async () => {
+      const response = await fetch(health + '/ready', { signal: AbortSignal.timeout(4500) });
+      return { status: response.status, body: await response.json() };
+    };
+    const stalled = { status: 503, body: { status: 'unavailable', checks: { postgres: 'unavailable', redis: 'ok' } } };
+    const first = await Promise.all([readiness(), readiness(), readiness()]);
+    assert.deepEqual(first, [stalled, stalled, stalled]);
+    assert.equal(stalledConnections, 1);
+    assert.deepEqual(await readiness(), stalled);
+    assert.equal(stalledConnections, 1, 'Readiness started another connection while the original was pending');
+    const live = await fetch(health + '/live', { signal: AbortSignal.timeout(1000) });
+    assert.equal(live.status, 200);
+    await live.text();
+
+    forwarding = true;
+    for (const socket of sockets) socket.destroy();
+    const deadline = Date.now() + 6000;
+    let recovered;
+    do {
+      recovered = await readiness();
+      if (recovered.status === 200) break;
+      await delay(100);
+    } while (Date.now() < deadline);
+    assert.deepEqual(recovered, {
+      status: 200, body: { status: 'ok', checks: { postgres: 'ok', redis: 'ok' } },
+    });
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await app.close();
+  }
+} finally {
+  await new Promise((resolve) => relay.close(resolve));
 }
