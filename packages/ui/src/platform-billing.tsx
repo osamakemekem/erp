@@ -28,7 +28,17 @@ type OwnerData = { subscriptions: Subscription[]; prices: PublicPlanPrice[]; che
 type InvoiceHistory = { rows: Invoice[]; total: number; page: number; pageSize: number };
 type AdminData = { prices: Price[]; plans: { id: string; code: string; name: string; active: boolean }[]; subscriptions: Subscription[];
   count: number; pageSize: number; events: { id: string; providerEvent: string; decision: string; createdAt: string;
-    mode: 'test' | 'live'; amountMinor: number; currency: string }[] };
+    providerOrder: string; providerTransaction: string | null; mode: 'test' | 'live'; amountMinor: number; currency: string }[] };
+const billingDecisions: Record<string, Text> = {
+  amountMismatch: ['المبلغ أو العملة غير مطابقين','Amount or currency mismatch'],
+  duplicatePayment: ['الفاتورة مسددة بالفعل','Invoice already paid'],
+  testPayment: ['دفعة اختبار','Test payment'],
+  outsidePeriod: ['السداد بعد انتهاء فترة الفاتورة','Payment after invoice period ended'],
+  planIneligible: ['المؤسسة لا تستوفي شروط الخطة','Organization exceeds plan limits'],
+  activated: ['تم تفعيل الاشتراك','Subscription activated'],
+  matched: ['تم تحديث حالة الدفع','Payment status updated'],
+  ignored: ['لم تتغير حالة الدفع','Payment status unchanged'],
+};
 const states = { pending: ['بانتظار الدفع','Pending payment'],trialing: ['فترة تجريبية','Trial'],active: ['نشط','Active'],
   pastDue: ['متأخر السداد','Past due'],canceled: ['ملغي','Canceled'],open: ['مفتوح','Open'],paid: ['مدفوع','Paid'],
   voided: ['ملغى','Voided'],creating: ['جارٍ الإنشاء','Creating'],review: ['قيد المراجعة','Needs review'],
@@ -274,7 +284,9 @@ export function BillingAdminWorkspace() {
         <ul>{data.events.map((event) => <li key={event.id}>
           <bdi>{event.createdAt.slice(0,10)} · {event.providerEvent} · {billingAmount(event)}</bdi>{' · '}
           {t(event.mode === 'test' ? ['اختبار','Test'] : ['فعلي','Live'])}{' · '}
-          {event.decision === 'amountMismatch' ? t(['المبلغ أو العملة غير مطابقين','Amount or currency mismatch']) : <bdi>{event.decision}</bdi>}
+          {t(billingDecisions[event.decision] ?? [event.decision,event.decision])}
+          <div>{t(['مرجع جلسة الدفع','Checkout reference'])}{' '}<bdi>{event.providerOrder}</bdi></div>
+          {event.providerTransaction && <div>{t(['مرجع العملية','Transaction reference'])}{' '}<bdi>{event.providerTransaction}</bdi></div>}
         </li>)}</ul>
       </details>
     </>}

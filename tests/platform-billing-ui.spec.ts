@@ -284,6 +284,11 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     await expect(rejectedEvent).toContainText('7199.99 EGP');
     await expect(rejectedEvent).toContainText('Live');
     await expect(rejectedEvent).toContainText('Amount or currency mismatch');
+    const settledId = 'evt_paid_' + suffix;
+    const settledEvent = page.getByRole('listitem').filter({ hasText: 'Transaction reference pi_' + settledId }).filter({ hasNotText: /_underpaid|_wrong_currency/ });
+    const settled = await database.platformBillingEvent.findFirstOrThrow({ where: { providerEvent: settledId } });
+    await expect(settledEvent).toContainText('Checkout reference ' + settled.providerOrder);
+    await expect(settledEvent).toContainText('Subscription activated');
   } finally {
     if (child.connected) child.send('close');
     await exited;
