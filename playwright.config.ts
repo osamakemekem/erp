@@ -34,6 +34,7 @@ export default defineConfig({
     ...(projects.length === 1 && projects[0] === 'infra' ? [] : uiServers),
     {
       command: 'pnpm --filter @erp/api start',
+      stderr: 'pipe',
       url: apiOrigin + '/api/v1/health',
       env: process.env.ERP_VERIFY_API_DATABASE_URL ? { DATABASE_URL: process.env.ERP_VERIFY_API_DATABASE_URL } : {},
     },

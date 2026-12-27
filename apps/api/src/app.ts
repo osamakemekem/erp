@@ -64,9 +64,21 @@ function reply(response: Response, status: number) {
 
 @Catch()
 class SafeErrors implements ExceptionFilter {
+  private readonly logger = new ConsoleLogger({ json: true });
+
   catch(error: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>();
     if (response.headersSent) return;
+    if (!(error instanceof HttpException)) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined;
+      const meta = error instanceof Error && 'meta' in error ? error.meta : undefined;
+      const sqlState = meta && typeof meta === 'object' && 'code' in meta ? meta.code : undefined;
+      this.logger.error({
+        requestId: response.getHeader('x-request-id'),
+        code: typeof code === 'string' && /^P\d{4}$/.test(code) ? code : 'unexpected',
+        sqlState: typeof sqlState === 'string' && /^(?:08|22|23|40|42|53|55|57)[A-Z0-9]{3}$/.test(sqlState) ? sqlState : undefined,
+      }, 'RequestFailure');
+    }
     reply(response, error instanceof HttpException ? error.getStatus() : 500);
   }
 }
