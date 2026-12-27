@@ -4,7 +4,7 @@ Updated 2026-12-27. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 143 | 98 | 0 | 19 | 7 | 10 | 9 | 45 |
+| 14 | 1 | 144 | 98 | 1 | 19 | 7 | 10 | 9 | 46 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -55,6 +55,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P05-002.01 | Verified. A suspended tenant's billing owner downloaded a paid subscription record that matched the recorded invoice. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52150442831) |
 | P05-002.02 | Verified. Standard and restricted Chromium confirm that an underpayment leaves the invoice, checkout and subscription unchanged before an exact payment activates the term. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52151436262) |
 | P05-002.03 | Verified. The operator matched an underpayment to the displayed amount, currency, provider mode and readable mismatch explanation in standard and restricted Chromium. Root lint passed. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52152060781) |
+| P05-002.04 | Implemented. The fixture submits a payment for the exact amount in USD against an EGP invoice and checks the recorded currency and unchanged billing state. [Canonical CI pending](https://github.com/osamakemekem/erp/actions/runs/52153168786) |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
 | P01-007.02 | Verified. Invalid workbook contents return HTTP 400. Reader deadlines and failures return HTTP 503 with bounded operational logging. Three Jest and nine focused restricted API tests passed. |
 | P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |
