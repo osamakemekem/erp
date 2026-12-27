@@ -90,7 +90,8 @@ async function controlBalances(client) {
   const invoices = await client.salesInvoice.findMany({
     where: { ledgerEntry: { status: 'posted' } },
     select: { id: true,tenantId: true,companyId: true,orderId: true,originalInvoiceId: true,kind: true,
-      ledgerEntryId: true,receivableAccountId: true,currency: true,rate: true,total: true,baseTotal: true,dueDate: true },
+      ledgerEntryId: true,receivableAccountId: true,currency: true,rate: true,total: true,baseTotal: true,dueDate: true,
+      sellerSnapshot: true },
     orderBy: { id: 'asc' },
   });
   const bills = await client.vendorBill.findMany({
@@ -127,6 +128,13 @@ try {
     assert.ok(expectedBalances.stock.length > 0,'Expected stock balances in the source fixture.');
     assert.ok(expectedBalances.valuation.length > 0,'Expected inventory valuations in the source fixture.');
     assert.ok(expectedBalances.invoices.length > 0,'Expected posted sales invoices or credits in the source fixture.');
+    const invoicesById = new Map(expectedBalances.invoices.map((invoice) => [invoice.id, invoice]));
+    assert.ok(expectedBalances.invoices.some(({ kind, originalInvoiceId, sellerSnapshot }) => {
+      const original = invoicesById.get(originalInvoiceId);
+      const seller = original?.sellerSnapshot;
+      return kind === 'creditNote' && seller?.taxRegistration && sellerSnapshot?.taxRegistration
+        && seller.addressCity && sellerSnapshot.addressCity && seller.addressCity !== sellerSnapshot.addressCity;
+    }), 'Expected a posted invoice and linked credit with distinct historical seller addresses in the source fixture.');
     assert.ok(expectedBalances.bills.length > 0,'Expected posted vendor bills or debits in the source fixture.');
     assert.ok(expectedBalances.openingItems.length > 0,'Expected posted opening trade items in the source fixture.');
     assert.ok(expectedBalances.allocations.some(({ invoiceId }) => invoiceId),'Expected an invoice settlement allocation.');
@@ -194,6 +202,7 @@ try {
   console.log(`ERP backup restored into ${targetName}. Restore ${restored.durationMs} ms. Snapshot age ${restored.recoveryAgeMs} ms.`);
   console.log(`Compared ${restoredBalances.ledger.length} posted account totals, ${restoredBalances.stock.length} stock balances and ${restoredBalances.valuation.length} valuations.`);
   console.log(`Compared ${restoredBalances.invoices.length} posted sales documents, ${restoredBalances.bills.length} posted vendor documents, ${restoredBalances.openingItems.length} posted opening trade items and ${restoredBalances.allocations.length} settlement allocations.`);
+  console.log(`Compared ${restoredBalances.invoices.filter(({ sellerSnapshot }) => sellerSnapshot !== null).length} historical seller snapshots.`);
 } finally {
   await worker.close();
   await recovery.$disconnect();
