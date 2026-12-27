@@ -206,11 +206,38 @@ test('sales converts an accepted priced quotation into one audited sales order',
   await creditForm.getByLabel('Reference',{ exact:true }).fill('Credit for returned unit');
   await creditForm.getByRole('checkbox',{ name:'Include line' }).check();
   await creditForm.getByRole('button',{ name:'Post credit note',exact:true }).click();
-  await expect(detail.getByText(/CN-2026-/)).toBeVisible();
+  const postedDocuments = detail.getByRole('region', { name: 'Invoices and credit notes' });
+  await expect(postedDocuments.locator('summary').filter({ hasText: /CN-2026-/ })).toBeVisible();
   const refreshed = await (await request.get(sales + '/' + rejected.id)).json();
-  expect(refreshed.invoices.find(({ kind }) => kind === 'creditNote')).toMatchObject({
+  const credit = refreshed.invoices.find(({ kind }) => kind === 'creditNote');
+  expect(credit).toMatchObject({
     originalInvoiceId:invoice.id,net:'20',tax:'2',total:'22',commission:{ actorId:ownerId,percent:'10',baseNet:'-20',amount:'-2' },
   });
+  await postedDocuments.locator('summary').filter({ hasText: invoice.number }).click();
+  const invoiceAmounts = postedDocuments.getByRole('region', { name: 'Posted amounts · ' + invoice.number });
+  await expect(invoiceAmounts.getByRole('row').filter({ hasText: 'Stock product' }).getByRole('cell'))
+    .toHaveText(['3 EA', '60 EGP', '6 EGP']);
+  await expect(invoiceAmounts.getByRole('row', { name: /Document totals/ }).getByRole('cell')).toHaveText(['60 EGP', '6 EGP']);
+  await postedDocuments.locator('summary').filter({ hasText: credit.number }).press('Enter');
+  const creditAmounts = postedDocuments.getByRole('region', { name: 'Posted amounts · ' + credit.number });
+  await expect(creditAmounts.getByRole('row').filter({ hasText: 'Stock product' }).getByRole('cell'))
+    .toHaveText(['1 EA', '20 EGP', '2 EGP']);
+  const creditRecord = postedDocuments.getByRole('listitem').filter({
+    has: page.getByRole('region', { name: 'Posted amounts · ' + credit.number }),
+  });
+  await expect(creditRecord.getByText(/Original invoice/)).toContainText(invoice.number);
+  await expect(creditRecord).toContainText('22 EGP');
+
+  const desktopViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Switch language' }).click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  const arabicAmounts = page.getByRole('region', { name: 'المبالغ المرحلة · ' + credit.number });
+  await expect(arabicAmounts.getByRole('columnheader', { name: 'الضريبة' })).toBeVisible();
+  await expect(arabicAmounts.getByRole('row', { name: /إجمالي المستند/ }).getByRole('cell')).toHaveText(['20 EGP', '2 EGP']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('button', { name: 'تبديل اللغة' }).click();
+  await page.setViewportSize(desktopViewport);
   expect((await request.post(path + '/sales/invoices/' + invoice.id + '/credit-notes',{ headers,data:{
     ...invoiceInput,idempotencyKey:randomUUID(),lines:[{ lineId:returnDocument.lines[0].id,quantity:'1' }],
   } })).status()).toBe(409);

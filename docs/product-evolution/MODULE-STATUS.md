@@ -13,7 +13,7 @@ The verification column summarizes the source evidence for current scope, primar
 | Contacts and product catalog | Implemented locally | Master data API and UI tests | Pilot data and import validation |
 | Inventory | Implemented locally | Counts, barcode-driven transfers, receipt aging, Arabic mobile shortage acknowledgment, reservations, valuation and concurrent posting | Pilot stock reconciliation |
 | Purchasing | Implemented locally | Partial receipts, competing bills, approved variance, supplier returns, GRNI and supplier delivery performance | Pilot AP and stock tie-out |
-| Sales and invoicing | Implemented locally | Keyboard navigation from quotation results to actions, partial order close, traced returns, customer statements, gross margin and Egypt ETA fixtures | Saudi accepted invoice source and pilot AR |
+| Sales and invoicing | Implemented locally | Keyboard navigation, bilingual posted invoice and credit breakdown, partial order close, traced returns, customer statements, gross margin and Egypt ETA fixtures | Saudi accepted invoice source and pilot AR |
 | Treasury and bank reconciliation | Implemented locally | Local settlement, aging and reconciliation | Pilot AR/AP and bank cutover |
 | POS | Implemented locally | Barcode, offline sale, split-tender refund and drawer-to-ledger reconciliation | Physical device, connectivity and fiscal acceptance |
 | CRM | Implemented locally | Scoped lead and quotation conversion, order handoff, forecast and stage breakdown | Pilot pipeline and campaign acceptance |

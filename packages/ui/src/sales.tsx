@@ -20,10 +20,12 @@ type Results = { rows: Row[]; total: number; pageSize: number };
 type ShipmentKind = 'delivery' | 'returnGoods';
 type ShipmentLine = { id: string; orderLineId: string; originalLineId: string | null; quantity: string };
 type Shipment = { id: string; kind: ShipmentKind; number: string; date: string; reference: string; stockDocumentId: string | null; lines: ShipmentLine[] };
-type InvoiceLine = { id: string; deliveryLineId: string; originalLineId: string | null; returnLineId: string | null; quantity: string };
+type InvoiceLine = { id: string; deliveryLineId: string; originalLineId: string | null; returnLineId: string | null;
+  quantity: string; net: string; tax: string };
 type EInvoiceStatus = { id: string; mode: 'preprod' | 'production'; state: 'queued' | 'sending' | 'submitted' | 'valid' | 'rejected' | 'review';
   documentId: string | null; reason: string | null };
-type Invoice = { id: string; kind: 'invoice' | 'creditNote'; number: string; currency: string; total: string; ledgerEntryId: string | null;
+type Invoice = { id: string; kind: 'invoice' | 'creditNote'; number: string; date: string; currency: string;
+  net: string; tax: string; total: string; originalInvoiceId: string | null; ledgerEntryId: string | null;
   lines: InvoiceLine[]; commission?: { amount: string; percent: string } | null; eInvoices: EInvoiceStatus[] };
 type PostingKind = ShipmentKind | Invoice['kind'];
 type Detail = { row: Row; events: { status: Status; occurredAt: string }[]; shipments: Shipment[]; invoices: Invoice[] };
@@ -58,6 +60,9 @@ const etaStates: Record<EInvoiceStatus['state'],Text> = {
   valid:['صالح','Valid'],rejected:['مرفوض','Rejected'],review:['يتطلب المراجعة','Needs review'],
 };
 const etaLabel: Text = ['الإرسال إلى مصلحة الضرائب','Submit to ETA'];
+const invoiceKindLabels: Record<Invoice['kind'], Text> = {
+  invoice: ['فاتورة مبيعات', 'Sales invoice'], creditNote: ['إشعار دائن', 'Credit note'],
+};
 const decimal = '[0-9]+([.][0-9]{1,4})?';
 const newLine = (): DraftLine => ({ key:crypto.randomUUID(),unitId:'',quantity:'1',unitPrice:'',discountPercent:'0' });
 
@@ -398,6 +403,44 @@ function SalesMargin({ base, today }: { base: string; today: string }) {
   </section>;
 }
 
+function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
+  invoice: Invoice;
+  originalNumber?: string;
+  linesByDelivery: ReadonlyMap<string, Line | undefined>;
+}) {
+  const { t } = usePreferences();
+  const title = t(['المبالغ المرحلة', 'Posted amounts']);
+  const label = title + ' · ' + invoice.number;
+  return <details>
+    <summary>{title} · <bdi>{invoice.number}</bdi></summary>
+    <p>{t(dateLabel)} · <bdi>{invoice.date.slice(0, 10)}</bdi>
+      {originalNumber && <> · {t(['الفاتورة الأصلية', 'Original invoice'])} · <bdi>{originalNumber}</bdi></>}
+    </p>
+    <div className="enterprise-table-wrap" role="region" aria-label={label} tabIndex={0}>
+      <table className="enterprise-table">
+        <thead><tr>
+          <th scope="col">{t(['البند', 'Item'])}</th><th scope="col">{t(quantityLabel)}</th>
+          <th scope="col">{t(['الصافي', 'Net'])}</th><th scope="col">{t(['الضريبة', 'Tax'])}</th>
+        </tr></thead>
+        <tbody>{invoice.lines.map((line) => {
+          const item = linesByDelivery.get(line.deliveryLineId);
+          return <tr key={line.id}>
+            <th scope="row">{item ? <><bdi>{item.snapshotSku}</bdi> · {item.snapshotName}</> : t(['البند غير متاح', 'Item unavailable'])}</th>
+            <td><bdi>{line.quantity} {item?.snapshotUnit}</bdi></td>
+            <td><bdi>{line.net} {invoice.currency}</bdi></td>
+            <td><bdi>{line.tax} {invoice.currency}</bdi></td>
+          </tr>;
+        })}</tbody>
+        <tfoot><tr>
+          <th scope="row" colSpan={2}>{t(['إجمالي المستند', 'Document totals'])}</th>
+          <td><bdi>{invoice.net} {invoice.currency}</bdi></td>
+          <td><bdi>{invoice.tax} {invoice.currency}</bdi></td>
+        </tr></tfoot>
+      </table>
+    </div>
+  </details>;
+}
+
 export function SalesWorkspace({ companyPath }: { companyPath: string }) {
   const { t } = usePreferences();
   const base = companyPath + '/sales';
@@ -485,6 +528,10 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
     }
   }
   const record = detail?.row;
+  const orderLines = new Map(record?.lines?.map((line) => [line.id, line]));
+  const linesByDelivery = new Map(detail?.shipments.flatMap(({ lines }) =>
+    lines.map((line) => [line.id, orderLines.get(line.orderLineId)] as const)));
+  const invoiceNumbers = new Map(detail?.invoices.map((invoice) => [invoice.id, invoice.number]));
   const stockLines = record?.lines?.filter((line) => line.snapshotKind === 'stockable') ?? [];
   const transitions: Status[] = [];
   if (record?.status === 'draft') transitions.push(record.kind === 'quote' ? 'sent' : 'submitted');
@@ -590,9 +637,11 @@ export function SalesWorkspace({ companyPath }: { companyPath: string }) {
       {detail.invoices.length > 0 && <section aria-label={t(['الفواتير والإشعارات الدائنة','Invoices and credit notes'])}>
         <h5>{t(['الفواتير والإشعارات الدائنة','Invoices and credit notes'])}</h5>
         <ul>{detail.invoices.map((item) => <li key={item.id}>
-          {item.number} · <bdi>{item.total} {item.currency}</bdi>
+          {t(invoiceKindLabels[item.kind])} · <bdi>{item.number}</bdi> · <bdi>{item.total} {item.currency}</bdi>
           {item.ledgerEntryId && <> · {t(['تم الترحيل إلى دفتر المبيعات','Posted to the sales journal'])}</>}
           {item.commission && <> · {t(['العمولة','Commission'])} <bdi>{item.commission.amount} {setup?.company.baseCurrency}</bdi></>}
+          {item.ledgerEntryId && <InvoiceBreakdown invoice={item} linesByDelivery={linesByDelivery}
+            originalNumber={item.originalInvoiceId ? invoiceNumbers.get(item.originalInvoiceId) : undefined} />}
           {item.eInvoices.map((entry) => <p key={entry.id}>{t(etaModes[entry.mode])} · {t(etaStates[entry.state])}
             {entry.documentId && <> · <bdi>{entry.documentId}</bdi></>}
             {entry.reason && <> · <bdi>{entry.reason}</bdi></>}

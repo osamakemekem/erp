@@ -4,7 +4,7 @@ Updated 2026-12-27. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 129 | 84 | 0 | 17 | 7 | 12 | 9 | 45 |
+| 14 | 1 | 130 | 84 | 1 | 18 | 7 | 11 | 9 | 46 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -41,6 +41,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P01-006.02 | Verified locally. The recovered fixture matched 4,767 posted account totals, 1,126 stock balances and 933 stock valuations by their company scope. |
 | P03-001.01 | Verified official Saudi sources and logged dated links. P03-001 is blocked on the pilot entity's taxpayer notice, issuance owner and qualified tax/privacy review. |
 | P03-002.01 | Verified. One SAR fixture reconciled traced receiving, sales, linked returns, treasury allocations and the ledger. [Demo](SAUDI-DISTRIBUTOR-DEMO.md) |
+| P03-002.02 | Implemented. Restricted Chromium confirmed the posted invoice and credit breakdown in English and Arabic at 390 px. The restricted Saudi API fixture verified the posted SAR line amounts and original invoice relationship. Canonical CI is pending. |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
 | P01-007.02 | Verified. Invalid workbook contents return HTTP 400. Reader deadlines and failures return HTTP 503 with bounded operational logging. Three Jest and nine focused restricted API tests passed. |
 | P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |

@@ -364,6 +364,13 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
   const credit = await createOnceUnderContention('/sales/invoices/' + invoice.id + '/credit-notes', 'Credit for two boxes', {
     journalId: salesJournal.id, lines: [{ lineId: returned.lines[0].id, quantity: '2' }] });
   expect(credit).toMatchObject({ originalInvoiceId: invoice.id, net: '140', tax: '21', total: '161' });
+  const postedDocuments = (await read(orderPath)).invoices;
+  expect(postedDocuments).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: invoice.id, currency: 'SAR', net: '420', tax: '63', total: '483',
+      lines: [expect.objectContaining({ deliveryLineId: shipment.lines[0].id, quantity: '6', net: '420', tax: '63' })] }),
+    expect.objectContaining({ id: credit.id, originalInvoiceId: invoice.id, currency: 'SAR', net: '140', tax: '21', total: '161',
+      lines: [expect.objectContaining({ deliveryLineId: shipment.lines[0].id, quantity: '2', net: '140', tax: '21' })] }),
+  ]));
   const margin = { revenue: '280.0000',cost: '160.0000',grossMargin: '120.0000' };
   expect(await read(marginPath + '&customerId=' + customer.id)).toMatchObject({ currency: 'SAR',total: 1,totals: margin,
     rows: [{ orderId: order.id, customerName: customer.name,...margin }] });
