@@ -43,6 +43,8 @@ test('workspace creates an organization, changes company and manages its branche
   await branchCode.fill('DEPOT_1-A');
   expect(await branchCode.evaluate((input: HTMLInputElement) => input.checkValidity())).toBe(true);
   await branch.getByLabel('Branch code').fill('DEPOT');
+  await branch.getByLabel('City', { exact: true }).fill('Riyadh');
+  await branch.getByLabel('Postal code', { exact: true }).fill('01111');
   await branch.getByRole('button', { name: 'Create branch' }).click();
   await expect(page.getByRole('cell', { name: 'South depot', exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Branch', exact: true }).selectOption({ label: 'South depot' });

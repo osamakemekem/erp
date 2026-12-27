@@ -33,7 +33,20 @@ const companyScope = z.object({ tenantId: id, companyId: id });
 const tradingIdentifier = z.string().trim().min(1).max(64)
   .refine((value) => [...value].every((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127))
   .nullable().optional();
+const addressValue = (max: number) => z.string().trim().min(1).max(max)
+  .refine((value) => [...value].every((character) => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127))
+  .nullable().optional();
+const addressForm = {
+  addressStreet: addressValue(160),
+  addressDistrict: addressValue(120),
+  addressCity: addressValue(120),
+  addressBuilding: addressValue(24),
+  addressPostalCode: addressValue(24),
+  addressAdditionalNumber: addressValue(24),
+};
+const branchUpdate = branchForm.extend(addressForm);
 const companyUpdate = companyForm.extend({
+  ...addressForm,
   commercialRegistration: tradingIdentifier,
   taxRegistration: tradingIdentifier,
 });
@@ -152,12 +165,12 @@ export class OrganizationsController {
 
   @Post('tenants/:tenantId/companies/:companyId/branches')
   addBranch(@Req() request: Request, @Param() params: unknown, @Body() body: unknown) {
-    return this.run(request, (store) => store.addBranch(validate(companyScope, params), validate(branchForm, body)));
+    return this.run(request, (store) => store.addBranch(validate(companyScope, params), validate(branchUpdate, body)));
   }
 
   @Patch('tenants/:tenantId/companies/:companyId/branches/:branchId')
   updateBranch(@Req() request: Request, @Param() params: unknown, @Param('branchId') branchId: string, @Body() body: unknown) {
-    return this.run(request, (store) => store.updateBranch(validate(companyScope, params), validate(id, branchId), validate(branchForm, body)));
+    return this.run(request, (store) => store.updateBranch(validate(companyScope, params), validate(id, branchId), validate(branchUpdate, body)));
   }
 
   private async run<T>(request: Request, task: (

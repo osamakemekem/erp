@@ -69,7 +69,8 @@ test('two tenants and multiple companies keep reads, writes, selections and expo
     const firstPath = '/tenants/' + first.tenantId + '/companies/' + first.companyId;
     const otherPath = '/tenants/' + other.tenantId + '/companies/' + other.companyId;
 
-    const tradingProfile = { commercialRegistration: '00012345', taxRegistration: 'TEST-9876' };
+    const tradingProfile = { commercialRegistration: '00012345', taxRegistration: 'TEST-9876',
+      addressCity: 'الرياض', addressPostalCode: '01111' };
     const saved = await send(left.client, firstPath, { ...company, ...tradingProfile }, 'PATCH');
     expect(saved.status()).toBe(200);
     expect(await saved.json()).toMatchObject(tradingProfile);
@@ -80,6 +81,15 @@ test('two tenants and multiple companies keep reads, writes, selections and expo
     const cleared = await send(left.client, firstPath, { ...company, taxRegistration: null }, 'PATCH');
     expect(cleared.status()).toBe(200);
     expect(await cleared.json()).toMatchObject({ commercialRegistration: '00012345', taxRegistration: null });
+    const branchPath = firstPath + '/branches/' + first.branchId;
+    const branchAddress = { addressCity: 'جدة', addressBuilding: '0042', addressDistrict: 'حي تجريبي' };
+    const branchUpdate = await send(left.client, branchPath, { ...branch, ...branchAddress }, 'PATCH');
+    expect(branchUpdate.status()).toBe(200);
+    expect(await branchUpdate.json()).toMatchObject(branchAddress);
+    expect((await send(right.client, branchPath, { ...branch, addressCity: null }, 'PATCH')).status()).toBe(404);
+    const branchClear = await send(left.client, branchPath, { ...branch, addressDistrict: null }, 'PATCH');
+    expect(branchClear.status()).toBe(200);
+    expect(await branchClear.json()).toMatchObject({ ...branchAddress, addressDistrict: null });
 
     const extra = await send(left.client, '/tenants/' + first.tenantId + '/companies', { ...company, code: 'SOUTH', name: 'Southern Trading' });
     expect(extra.status()).toBe(201);
@@ -106,7 +116,9 @@ test('two tenants and multiple companies keep reads, writes, selections and expo
     expect(crossOrigin.status()).toBe(403);
     const ownExport = await left.client.get(api + firstPath + '/export');
     expect(ownExport.status()).toBe(200);
-    expect((await ownExport.json()).branches.map((item) => item.id)).toEqual([first.branchId]);
+    expect((await ownExport.json()).branches).toMatchObject([
+      { id: first.branchId, ...branchAddress, addressDistrict: null },
+    ]);
 
     const direct = await organizationTransaction(database, left.actorId, async (tx) => {
       await tx.$queryRaw`SELECT set_config('erp.tenant_id', ${other.tenantId}, true), set_config('erp.company_id', ${other.companyId}, true)`;

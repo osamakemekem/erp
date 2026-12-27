@@ -1623,6 +1623,12 @@ model AnalyticsRun {
 }
 
 model OrgCompany {
+  addressStreet String? @db.VarChar(160)
+  addressDistrict String? @db.VarChar(120)
+  addressCity String? @db.VarChar(120)
+  addressBuilding String? @db.VarChar(24)
+  addressPostalCode String? @db.VarChar(24)
+  addressAdditionalNumber String? @db.VarChar(24)
   customerSupportCases PlatformSupportCase[]
   onboardingCheckpoints OrgOnboardingCheckpoint[]
   savedReports AnalyticsReport[]
@@ -1709,6 +1715,12 @@ model OrgCompany {
 }
 
 model OrgBranch {
+  addressStreet String? @db.VarChar(160)
+  addressDistrict String? @db.VarChar(120)
+  addressCity String? @db.VarChar(120)
+  addressBuilding String? @db.VarChar(24)
+  addressPostalCode String? @db.VarChar(24)
+  addressAdditionalNumber String? @db.VarChar(24)
   productionProfiles ProductionProfile[]
   productionCenters ProductionWorkCenter[]
   productionBoms ProductionBom[]

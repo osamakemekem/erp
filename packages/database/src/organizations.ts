@@ -2,7 +2,16 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { organizationPermission, seedOrganizationRoles, type OrganizationPermission } from './organization-permissions.js';
 
-export type CompanySettings = {
+type AddressDetails = {
+  addressStreet?: string | null;
+  addressDistrict?: string | null;
+  addressCity?: string | null;
+  addressBuilding?: string | null;
+  addressPostalCode?: string | null;
+  addressAdditionalNumber?: string | null;
+};
+
+export type CompanySettings = AddressDetails & {
   name: string;
   code: string;
   baseCurrency: string;
@@ -11,7 +20,7 @@ export type CompanySettings = {
   commercialRegistration?: string | null;
   taxRegistration?: string | null;
 };
-export type BranchDetails = { name: string; code: string };
+export type BranchDetails = AddressDetails & { name: string; code: string };
 export type CompanyScope = { tenantId: string; companyId: string };
 export type WorkspaceScope = CompanyScope & { branchId: string | null };
 export type Onboarding = {
@@ -28,12 +37,22 @@ export class OrganizationError extends Error {
   }
 }
 
+const addressFields = {
+  addressStreet: true,
+  addressDistrict: true,
+  addressCity: true,
+  addressBuilding: true,
+  addressPostalCode: true,
+  addressAdditionalNumber: true,
+} as const;
+
 const companyFields = {
+  ...addressFields,
   id: true, tenantId: true, name: true, code: true,
   baseCurrency: true, timeZone: true, fiscalStartMonth: true,
   commercialRegistration: true, taxRegistration: true,
 } satisfies Prisma.OrgCompanySelect;
-const branchFields = { id: true, companyId: true, name: true, code: true } satisfies Prisma.OrgBranchSelect;
+const branchFields = { ...addressFields, id: true, companyId: true, name: true, code: true } satisfies Prisma.OrgBranchSelect;
 
 export async function organizationTransaction<T>(
   database: PrismaClient,

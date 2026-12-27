@@ -24,7 +24,16 @@ import { PaymentGatewayWorkspace } from './payment-gateways';
 import { AnalyticsWorkspace } from './analytics';
 import { billingAmount,billingCadence,type PublicPlanPrice } from './platform-billing';
 
-type Branch = { id: string; name: string; code: string; canEdit?: boolean };
+const addressInputs = [
+  ['addressStreet', ['الشارع', 'Street'], 160],
+  ['addressDistrict', ['الحي', 'District'], 120],
+  ['addressCity', ['المدينة', 'City'], 120],
+  ['addressBuilding', ['رقم المبنى', 'Building number'], 24],
+  ['addressPostalCode', ['الرمز البريدي', 'Postal code'], 24],
+  ['addressAdditionalNumber', ['الرقم الإضافي', 'Additional number'], 24],
+] as const;
+type AddressDetails = Partial<Record<(typeof addressInputs)[number][0], string | null>>;
+type Branch = AddressDetails & { id: string; name: string; code: string; canEdit?: boolean };
 type Company = Branch & { tenantId: string; baseCurrency: string; timeZone: string; fiscalStartMonth: number;
   commercialRegistration?: string | null; taxRegistration?: string | null };
 type Tenant = { id: string; name: string; companies: Company[] };
@@ -55,7 +64,20 @@ async function workspaceRequest<T>(path = '', command?: Command, signal?: AbortS
 }
 
 const read = (fields: FormData, key: string) => String(fields.get(key) ?? '').trim();
+const addressValues = (fields: FormData) => Object.fromEntries(
+  addressInputs.filter(([name]) => fields.has(name)).map(([name]) => [name, read(fields, name) || null]),
+);
+
+function AddressFields({ t, address }: { t: Translator; address?: AddressDetails }) {
+  return <div className="enterprise-fields">
+    {addressInputs.map(([name, label, maxLength]) => <label key={name}>{t([...label])}
+      <input name={name} dir="auto" maxLength={maxLength} defaultValue={address?.[name] ?? ''} />
+    </label>)}
+  </div>;
+}
+
 const companyValues = (fields: FormData) => ({
+  ...addressValues(fields),
   name: read(fields, 'name'),
   code: read(fields, 'code'),
   baseCurrency: read(fields, 'currency'),
@@ -203,7 +225,7 @@ export function OrganizationWorkspace() {
     void change({
       path: endpoint + '/branches' + (editingBranch ? '/' + editingBranch.id : ''),
       method: editingBranch ? 'PATCH' : 'POST',
-      data: { name: read(fields, 'branchName'), code: read(fields, 'branchCode') },
+      data: { ...addressValues(fields), name: read(fields, 'branchName'), code: read(fields, 'branchCode') },
     }).then((saved) => {
       if (saved) {
         form.reset();
@@ -401,6 +423,7 @@ export function OrganizationWorkspace() {
             : section === 'settings' ? capabilities?.manageCompany
               ? <form id="settings" className="enterprise-form" key={company.id} onSubmit={(event) => saveCompany(event, true)}>
                 <CompanyFields t={t} company={company} />
+                <AddressFields t={t} address={company} />
                 <div className="enterprise-fields">
                   <label>{t(['السجل التجاري', 'Commercial registration'])}
                     <input name="commercialRegistration" dir="ltr" maxLength={64} defaultValue={company.commercialRegistration ?? ''} />
@@ -428,6 +451,7 @@ export function OrganizationWorkspace() {
               {(capabilities?.addBranch || editingBranch) && <form className="enterprise-form" key={editingBranch?.id ?? company.id} onSubmit={saveBranch}>
                 <h3>{t(editingBranch ? ['تعديل الفرع', 'Edit branch'] : ['إضافة فرع', 'Add branch'])}</h3>
                 <BranchFields t={t} branch={editingBranch} />
+                  <AddressFields t={t} address={editingBranch} />
                 <div className="enterprise-actions">
                   <button type="submit" className="button button-solid" disabled={pending}><MapPin size={16} aria-hidden="true" />{t(editingBranch ? ['حفظ الفرع', 'Save branch'] : ['إنشاء الفرع', 'Create branch'])}</button>
                   {editingBranch && <button type="button" className="button button-subtle" onClick={() => setEditingBranch(undefined)}>{t(['إلغاء', 'Cancel'])}</button>}
