@@ -117,22 +117,28 @@ test('a new subscriber configures its workspace, receives entitlements and renew
       const { session } = await response as { session: Record<string,unknown> };
       expect(session).toHaveProperty('amount_total',amount);
       const hook = origin + '/api/v1/platform-billing-webhook';
-      const signedPayment = (eventId: string, paidAmount: number) => {
+      const signedPayment = (eventId: string, paidAmount: number, paidCurrency = session.currency) => {
         const body = JSON.stringify({ id: eventId,type: 'checkout.session.completed',livemode: true,data: { object: { ...session,
-          amount_total: paidAmount,payment_intent: 'pi_' + eventId,payment_status: 'paid',status: 'complete' } } });
+          amount_total: paidAmount,currency: paidCurrency,payment_intent: 'pi_' + eventId,payment_status: 'paid',status: 'complete' } } });
         const timestamp = String(Math.floor(Date.now() / 1000));
         const signature = createHmac('sha256','whsec_BillingFixture').update(timestamp + '.').update(body).digest('hex');
         return { data: body,headers: { 'Content-Type': 'application/json','Stripe-Signature': 't=' + timestamp + ',v1=' + signature } };
       };
       const beforePayment = await subscription();
-      const mismatch = event + '_underpaid';
-      expect((await request.post(hook,signedPayment(mismatch,amount - 1))).status()).toBe(200);
-      expect(await database.platformBillingEvent.findFirst({ where: { providerEvent: mismatch } })).toMatchObject({
-        decision: 'amountMismatch',amountMinor: amount - 1,
-      });
-      expect(await database.platformBillingInvoice.findUnique({ where: { id: invoice } })).toMatchObject({ status: 'open',paidAt: null });
-      expect(await database.platformBillingCheckout.findUnique({ where: { id: attempt.id } })).toMatchObject({ status: 'open' });
-      expect(await subscription()).toEqual(beforePayment);
+      expect(session).toHaveProperty('currency','egp');
+      for (const mismatch of [
+        { suffix: '_underpaid', amount: amount - 1, currency: 'egp' },
+        { suffix: '_wrong_currency', amount, currency: 'usd' },
+      ]) {
+        const providerEvent = event + mismatch.suffix;
+        expect((await request.post(hook,signedPayment(providerEvent,mismatch.amount,mismatch.currency))).status()).toBe(200);
+        expect(await database.platformBillingEvent.findFirst({ where: { providerEvent } })).toMatchObject({
+          decision: 'amountMismatch',amountMinor: mismatch.amount,currency: mismatch.currency.toUpperCase(),
+        });
+        expect(await database.platformBillingInvoice.findUnique({ where: { id: invoice } })).toMatchObject({ status: 'open',paidAt: null });
+        expect(await database.platformBillingCheckout.findUnique({ where: { id: attempt.id } })).toMatchObject({ status: 'open' });
+        expect(await subscription()).toEqual(beforePayment);
+      }
       const signed = signedPayment(event,amount);
       expect((await request.post(hook,{ ...signed,headers: { ...signed.headers,'Stripe-Signature': 'invalid' } })).status()).toBe(403);
       expect((await Promise.all([request.post(hook,signed),request.post(hook,signed)])).map((item) => item.status())).toEqual([200,200]);
