@@ -91,7 +91,8 @@ async function controlBalances(client) {
     where: { ledgerEntry: { status: 'posted' } },
     select: { id: true,tenantId: true,companyId: true,orderId: true,originalInvoiceId: true,kind: true,
       ledgerEntryId: true,receivableAccountId: true,currency: true,rate: true,total: true,baseTotal: true,dueDate: true,
-      sellerSnapshot: true, lines: { orderBy: { id: 'asc' }, select: { id: true, stockBranchSnapshot: true } } },
+      sellerSnapshot: true, buyerSnapshot: true,
+      lines: { orderBy: { id: 'asc' }, select: { id: true, stockBranchSnapshot: true } } },
     orderBy: { id: 'asc' },
   });
   const bills = await client.vendorBill.findMany({

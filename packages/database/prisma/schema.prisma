@@ -2942,6 +2942,7 @@ enum SalesInvoiceKind {
 
 model SalesInvoice {
   sellerSnapshot Json?
+  buyerSnapshot Json?
   paymentRequests PaymentRequest[]
   posReceipt PosReceipt?
   representativeOperations RepresentativeOperation[]

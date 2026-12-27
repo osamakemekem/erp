@@ -28,6 +28,7 @@ type SellerSnapshot = { name: string; commercialRegistration?: string; taxRegist
   addressDistrict?: string; addressCity?: string; addressBuilding?: string; addressPostalCode?: string; addressAdditionalNumber?: string };
 type Invoice = { id: string; kind: 'invoice' | 'creditNote'; number: string; date: string; currency: string;
   sellerSnapshot?: SellerSnapshot | null;
+  buyerSnapshot?: { name: string; taxNumber?: string } | null;
   net: string; tax: string; total: string; originalInvoiceId: string | null; ledgerEntryId: string | null;
   lines: InvoiceLine[]; commission?: { amount: string; percent: string } | null; eInvoices: EInvoiceStatus[] };
 type PostingKind = ShipmentKind | Invoice['kind'];
@@ -415,6 +416,7 @@ function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
   const title = t(['المبالغ المرحلة', 'Posted amounts']);
   const label = title + ' · ' + invoice.number;
   const seller = invoice.sellerSnapshot;
+  const buyer = invoice.buyerSnapshot;
   return <details>
     <summary>{title} · <bdi>{invoice.number}</bdi></summary>
     <p>{t(dateLabel)} · <bdi>{invoice.date.slice(0, 10)}</bdi>
@@ -433,6 +435,12 @@ function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
         <dt>{t(['عنوان البائع', 'Seller address'])}</dt>
         <dd>{[seller.addressBuilding, seller.addressStreet, seller.addressDistrict, seller.addressCity,
           seller.addressPostalCode, seller.addressAdditionalNumber].filter(Boolean).join(' · ')}</dd>
+      </>}
+    </dl>}
+    {buyer && <dl>
+      <dt>{t(['المشتري المسجل', 'Recorded buyer'])}</dt><dd>{buyer.name}</dd>
+      {buyer.taxNumber && <>
+        <dt>{t(['الرقم الضريبي للمشتري', 'Buyer tax number'])}</dt><dd><bdi>{buyer.taxNumber}</bdi></dd>
       </>}
     </dl>}
     <div className="enterprise-table-wrap" role="region" aria-label={label} tabIndex={0}>

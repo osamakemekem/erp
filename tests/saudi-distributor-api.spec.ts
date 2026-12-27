@@ -289,7 +289,8 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
   const cashMethod = await create('/treasury/methods', { code: 'CSH', name: 'Cash', kind: 'cash' });
 
   const supplier = await create('/master/contacts', { code: 'SUPPLY', name: 'مورد تجريبي', supplier: true, customer: false, paymentDays: 30 });
-  const customer = await create('/master/contacts', { code: 'RETAIL', name: 'عميل تجريبي', customer: true, supplier: false, paymentDays: 30 });
+  const buyer = { code: 'RETAIL', name: 'عميل تجريبي', taxNumber: 'FIXTURE-BUYER', customer: true, supplier: false, paymentDays: 30 };
+  const customer = await create('/master/contacts', buyer);
   const warehouse = await create('/inventory/warehouses', { code: 'RUH', name: 'مستودع الرياض', branchId: selection.branchId });
   const location = await create('/inventory/locations', { code: 'STOCK', name: 'Stock', warehouseId: warehouse.id });
   const distributionBranch = await create('/branches', { code: 'RUH-D', name: 'Riyadh distribution' });
@@ -370,10 +371,13 @@ test('Saudi distributor reconciles one traced lot from purchase through sale, re
   expect(await read(marginPath)).toMatchObject({ totals: { revenue: '420.0000',cost: '160.0000',grossMargin: '260.0000' } });
   await change('', { ...sellerSettings, addressCity: 'جدة', addressPostalCode: '02222' });
   await change(branchPath, { ...branchSettings, addressCity: 'الخرج' });
+  await change('/master/contacts/' + customer.id, { ...buyer, taxNumber: 'UPDATED-FIXTURE-BUYER' });
   const credit = await createOnceUnderContention('/sales/invoices/' + invoice.id + '/credit-notes', 'Credit for two boxes', {
     journalId: salesJournal.id, lines: [{ lineId: returned.lines[0].id, quantity: '2' }] });
   expect(credit).toMatchObject({ originalInvoiceId: invoice.id, net: '140', tax: '21', total: '161' });
   const postedDocuments = (await read(orderPath)).invoices;
+  expect(postedDocuments).toEqual(expect.arrayContaining([invoice.id, credit.id].map((id) =>
+    expect.objectContaining({ id, buyerSnapshot: { name: buyer.name, taxNumber: buyer.taxNumber } }))));
   expect(postedDocuments).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: invoice.id, sellerSnapshot: { name: sellerSettings.name, commercialRegistration: '00012345',
       taxRegistration: 'FIXTURE-TAX', addressCity: 'الرياض', addressPostalCode: '01111' } }),
