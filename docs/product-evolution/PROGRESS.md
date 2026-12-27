@@ -4,7 +4,7 @@ Updated 2026-12-27. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 138 | 93 | 0 | 18 | 7 | 11 | 9 | 45 |
+| 14 | 1 | 139 | 94 | 0 | 18 | 7 | 11 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -50,6 +50,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P03-002.07 | Verified. Posted sales lines retained their historical dispatch and return branch details. The isolated restore compared 36 populated branch snapshots. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52111629192) |
 | P03-002.08 | Verified. Invoices and credits retained the recorded buyer after a contact update, and the isolated restore matched the snapshots. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52112553280) |
 | P03-002.09 | Verified. An internal review download preserved the posted credit amounts, linked invoice and stored snapshots. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52147413041) |
+| P03-002.10 | Verified. The printable Arabic review copy preserved credit amounts and the original reference, and hid the print control in print media. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52148494809) |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
 | P01-007.02 | Verified. Invalid workbook contents return HTTP 400. Reader deadlines and failures return HTTP 503 with bounded operational logging. Three Jest and nine focused restricted API tests passed. |
 | P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |
