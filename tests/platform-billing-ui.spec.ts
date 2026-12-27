@@ -60,12 +60,16 @@ test('a new subscriber configures its workspace, receives entitlements and renew
   const { selection } = await (await request.get(workspace)).json();
   expect(selection.tenantId).toBe(tenantId);
   const company = workspace + '/tenants/' + tenantId + '/companies/' + selection.companyId;
+  const tradingProfile = { commercialRegistration: '00012345', taxRegistration: 'FIXTURE-TAX',
+    addressCity: 'الرياض', addressPostalCode: '01111' };
+  expect((await request.patch(company, { headers: companyHeaders, data: { ...enrollment.company, ...tradingProfile } })).status()).toBe(200);
   const createInCompany = async (path: string,data: object) => {
     const response = await request.post(company + path,{ headers: companyHeaders,data });
     expect(response.status(),path + ' ' + await response.text()).toBe(201);
     return response.json();
   };
-  const branch = await createInCompany('/branches',{ name: 'North depot',code: 'NORTH' });
+  const branchAddress = { addressCity: 'الخرج', addressBuilding: '0042' };
+  const branch = await createInCompany('/branches',{ name: 'North depot',code: 'NORTH', ...branchAddress });
   const warehouse = await createInCompany('/inventory/warehouses',{ branchId: branch.id,code: 'NORTH',name: 'North warehouse' });
   await createInCompany('/inventory/locations',{ warehouseId: warehouse.id,code: 'STOCK',name: 'Stockroom' });
   const department = await createInCompany('/hr/departments',{ code: 'OPS',name: 'Operations' });
@@ -140,8 +144,8 @@ test('a new subscriber configures its workspace, receives entitlements and renew
       ]));
     };
     const expectedSnapshot = { tenantId,tenantName,companies: [{
-      company: { id: selection.companyId,tenantId,code: 'TRIAL',baseCurrency: 'EGP' },
-      branches: [{ code: 'MAIN' },{ id: branch.id,code: 'NORTH' }],
+      company: { id: selection.companyId,tenantId,code: 'TRIAL',baseCurrency: 'EGP', ...tradingProfile },
+      branches: [{ code: 'MAIN',addressCity: null },{ id: branch.id,code: 'NORTH', ...branchAddress }],
     }] };
     const expectOrganizationExport = async () => {
       const exported = await request.get(billing + '/' + tenantId + '/organization-export');
