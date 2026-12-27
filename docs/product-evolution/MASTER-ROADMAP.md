@@ -49,7 +49,7 @@ Restricted local Chromium verified keyboard scrolling and persistent shortage ac
 
 The isolated recovery drill compared trade-document and settlement-allocation evidence alongside posted ledger and stock controls. Hosted recovery against agreed objectives remains a release gate. [Phase 1 evidence](phases/P01.md)
 
-API readiness was verified through a PostgreSQL connection stall and recovery in the same API process. Hosted alert delivery and launch-volume acceptance remain open. [Operational evidence](phases/P01.md#p01-00705--bound-readiness-during-dependency-stalls-and-verify-recovery)
+API readiness recovered from a PostgreSQL connection stall in the same process. The bounded distributor posting test reconciled concurrent writes and replays across two companies. Hosted alert delivery and launch-volume acceptance remain open. [Operational evidence](phases/P01.md#p01-007--stage-operational-telemetry-and-capacity)
 
 The canonical workflow publishes commit-scoped verification evidence for isolated release checks, including a forward migration rehearsal against an already populated schema. The downloaded record matched the tested commit, its migration directories and the individual gate outcomes. [Phase 12 evidence](phases/P12.md)
 

@@ -4,7 +4,7 @@ Updated 2026-12-27. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 129 | 83 | 1 | 17 | 7 | 12 | 9 | 46 |
+| 14 | 1 | 129 | 84 | 0 | 17 | 7 | 12 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -49,7 +49,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P12-001.02 | Verified. The downloaded JSON artifact matched the canonical run's commit, attempt 1, 86 migration directories and 13 successful isolated checks. Local fixtures verified failed and skipped outcomes. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/51985974634) |
 | P12-001.03 | Verified. The 85-to-86 migration rehearsal preserved a posted journal and the applied history, checked owner export scope, and verified a no-op repeat deploy. The downloaded artifact confirms the successful migration check. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/51988136837) |
 | P01-007.05 | Verified. Isolated PostgreSQL accepted TCP and then stalled. Readiness returned 503 within the test deadline, reused one driver attempt, and recovered to 200 without restarting the API. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52073424045) passed. |
-| P01-007.06 | Implemented. A bounded batch of 20 overlapping stock and journal posting requests across two companies completed in 794 ms locally. Replay, numbering, stock valuation and the trial balances reconciled. Canonical CI is pending. |
+| P01-007.06 | Verified. The 20-request stock and journal posting batch reconciled across two companies. Elapsed times were 794 ms locally, 236 ms in standard CI and 282 ms in restricted CI. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52074561496) passed. |
 | P11-001.01 | Verified. Contact CSV preview and atomic confirmation preserved independent company datasets, rejected view-only users and recorded one creation event per contact under retry. [Contacts API](../api/MASTER_DATA.md#contact-import) |
 | P11-001.02 | Verified. Product CSV imports resolve active company references, preserve leading-zero barcodes and recheck conflicts under the commit lock. [Products API](../api/MASTER_DATA.md#product-import) |
 | P11-001.03 | Verified. Employee CSV confirmation checks branch management access and records one scoped audit event per new person. The 33 restricted API cases and 17 Chromium cases passed on 78 migrations. [HR API](../api/HR_PAYROLL.md#employee-import) |
