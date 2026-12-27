@@ -417,6 +417,42 @@ function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
   const label = title + ' · ' + invoice.number;
   const seller = invoice.sellerSnapshot;
   const buyer = invoice.buyerSnapshot;
+  const reviewContent = useRef<HTMLDivElement>(null);
+  const [printBlocked, setPrintBlocked] = useState(false);
+  function openPrintReview() {
+    if (!reviewContent.current) return;
+    const preview = window.open('', '_blank', 'popup');
+    setPrintBlocked(!preview);
+    if (!preview) return;
+    preview.opener = null;
+    const doc = preview.document;
+    doc.documentElement.lang = document.documentElement.lang;
+    doc.documentElement.dir = document.documentElement.dir;
+    const heading = t(['نسخة للمراجعة الداخلية', 'Internal review copy']);
+    doc.title = heading + ' · ' + invoice.number;
+    const style = doc.createElement('style');
+    style.textContent = `
+      body { margin: 2rem auto; padding-inline: 1rem; max-width: 52rem; font: 16px/1.5 system-ui, sans-serif; color: #171717; }
+      dt { font-weight: 600; } dd { margin-inline-start: 0; margin-block-end: .5rem; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: .35rem; border-block-end: 1px solid #aaa; text-align: start; overflow-wrap: anywhere; }
+      tr { break-inside: avoid; }
+      @page { margin: 15mm; }
+      @media print { button { display: none; } body { margin: 0; padding: 0; max-width: none; } }
+    `;
+    doc.head.append(style);
+    const title = doc.createElement('h1');
+    title.textContent = heading;
+    const documentLabel = doc.createElement('p');
+    const number = doc.createElement('bdi');
+    number.textContent = invoice.number;
+    documentLabel.append(t(invoiceKindLabels[invoice.kind]) + ' · ', number);
+    const print = doc.createElement('button');
+    print.type = 'button';
+    print.textContent = t(['طباعة', 'Print']);
+    print.onclick = () => preview.print();
+    doc.body.append(title, documentLabel, doc.importNode(reviewContent.current, true), print);
+  }
   function downloadReview() {
     const data = {
       formatVersion: 1,
@@ -446,61 +482,68 @@ function InvoiceBreakdown({ invoice, originalNumber, linesByDelivery }: {
   }
   return <details>
     <summary>{title} · <bdi>{invoice.number}</bdi></summary>
-    <p>{t(dateLabel)} · <bdi>{invoice.date.slice(0, 10)}</bdi>
-      {originalNumber && <> · {t(['الفاتورة الأصلية', 'Original invoice'])} · <bdi>{originalNumber}</bdi></>}
-    </p>
-    {seller && <dl>
-      <dt>{t(['البائع وقت الترحيل', 'Seller at posting'])}</dt><dd>{seller.name}</dd>
-      {seller.commercialRegistration && <>
-        <dt>{t(['السجل التجاري', 'Commercial registration'])}</dt><dd><bdi>{seller.commercialRegistration}</bdi></dd>
-      </>}
-      {seller.taxRegistration && <>
-        <dt>{t(['التسجيل الضريبي', 'Tax registration'])}</dt><dd><bdi>{seller.taxRegistration}</bdi></dd>
-      </>}
-      {(seller.addressStreet || seller.addressDistrict || seller.addressCity || seller.addressBuilding ||
-        seller.addressPostalCode || seller.addressAdditionalNumber) && <>
-        <dt>{t(['عنوان البائع', 'Seller address'])}</dt>
-        <dd>{[seller.addressBuilding, seller.addressStreet, seller.addressDistrict, seller.addressCity,
-          seller.addressPostalCode, seller.addressAdditionalNumber].filter(Boolean).join(' · ')}</dd>
-      </>}
-    </dl>}
-    {buyer && <dl>
-      <dt>{t(['المشتري المسجل', 'Recorded buyer'])}</dt><dd>{buyer.name}</dd>
-      {buyer.taxNumber && <>
-        <dt>{t(['الرقم الضريبي للمشتري', 'Buyer tax number'])}</dt><dd><bdi>{buyer.taxNumber}</bdi></dd>
-      </>}
-    </dl>}
+    <div ref={reviewContent}>
+      <p>{t(dateLabel)} · <bdi>{invoice.date.slice(0, 10)}</bdi>
+        {originalNumber && <> · {t(['الفاتورة الأصلية', 'Original invoice'])} · <bdi>{originalNumber}</bdi></>}
+      </p>
+      {seller && <dl>
+        <dt>{t(['البائع وقت الترحيل', 'Seller at posting'])}</dt><dd>{seller.name}</dd>
+        {seller.commercialRegistration && <>
+          <dt>{t(['السجل التجاري', 'Commercial registration'])}</dt><dd><bdi>{seller.commercialRegistration}</bdi></dd>
+        </>}
+        {seller.taxRegistration && <>
+          <dt>{t(['التسجيل الضريبي', 'Tax registration'])}</dt><dd><bdi>{seller.taxRegistration}</bdi></dd>
+        </>}
+        {(seller.addressStreet || seller.addressDistrict || seller.addressCity || seller.addressBuilding ||
+          seller.addressPostalCode || seller.addressAdditionalNumber) && <>
+          <dt>{t(['عنوان البائع', 'Seller address'])}</dt>
+          <dd>{[seller.addressBuilding, seller.addressStreet, seller.addressDistrict, seller.addressCity,
+            seller.addressPostalCode, seller.addressAdditionalNumber].filter(Boolean).join(' · ')}</dd>
+        </>}
+      </dl>}
+      {buyer && <dl>
+        <dt>{t(['المشتري المسجل', 'Recorded buyer'])}</dt><dd>{buyer.name}</dd>
+        {buyer.taxNumber && <>
+          <dt>{t(['الرقم الضريبي للمشتري', 'Buyer tax number'])}</dt><dd><bdi>{buyer.taxNumber}</bdi></dd>
+        </>}
+      </dl>}
+      <div className="enterprise-table-wrap" role="region" aria-label={label} tabIndex={0}>
+        <table className="enterprise-table">
+          <thead><tr>
+            <th scope="col">{t(['البند', 'Item'])}</th><th scope="col">{t(quantityLabel)}</th>
+            <th scope="col">{t(['الصافي', 'Net'])}</th><th scope="col">{t(['الضريبة', 'Tax'])}</th>
+          </tr></thead>
+          <tbody>{invoice.lines.map((line) => {
+            const item = linesByDelivery.get(line.deliveryLineId);
+            return <tr key={line.id}>
+              <th scope="row">{item ? <><bdi>{item.snapshotSku}</bdi> · {item.snapshotName}</> : t(['البند غير متاح', 'Item unavailable'])}
+                {line.stockBranchSnapshot && <div>
+                  {t(invoice.kind === 'creditNote' ? ['فرع المرتجع', 'Return branch'] : ['فرع التسليم', 'Dispatch branch'])}
+                  {' · '}{line.stockBranchSnapshot.name} · <bdi>{line.stockBranchSnapshot.code}</bdi>
+                  {line.stockBranchSnapshot.addressCity && <> · {line.stockBranchSnapshot.addressCity}</>}
+                </div>}
+              </th>
+              <td><bdi>{line.quantity} {item?.snapshotUnit}</bdi></td>
+              <td><bdi>{line.net} {invoice.currency}</bdi></td>
+              <td><bdi>{line.tax} {invoice.currency}</bdi></td>
+            </tr>;
+          })}</tbody>
+          <tfoot><tr>
+            <th scope="row" colSpan={2}>{t(['إجمالي المستند', 'Document totals'])}</th>
+            <td><bdi>{invoice.net} {invoice.currency}</bdi></td>
+            <td><bdi>{invoice.tax} {invoice.currency}</bdi></td>
+          </tr></tfoot>
+        </table>
+      </div>
+      <p>{t(['المبلغ الإجمالي', 'Total amount'])} · <bdi>{invoice.total} {invoice.currency}</bdi></p>
+    </div>
     <button type="button" className="button button-subtle" onClick={downloadReview}>
       {t(['تنزيل للمراجعة الداخلية', 'Download for internal review'])}
     </button>
-    <div className="enterprise-table-wrap" role="region" aria-label={label} tabIndex={0}>
-      <table className="enterprise-table">
-        <thead><tr>
-          <th scope="col">{t(['البند', 'Item'])}</th><th scope="col">{t(quantityLabel)}</th>
-          <th scope="col">{t(['الصافي', 'Net'])}</th><th scope="col">{t(['الضريبة', 'Tax'])}</th>
-        </tr></thead>
-        <tbody>{invoice.lines.map((line) => {
-          const item = linesByDelivery.get(line.deliveryLineId);
-          return <tr key={line.id}>
-            <th scope="row">{item ? <><bdi>{item.snapshotSku}</bdi> · {item.snapshotName}</> : t(['البند غير متاح', 'Item unavailable'])}
-              {line.stockBranchSnapshot && <div>
-                {t(invoice.kind === 'creditNote' ? ['فرع المرتجع', 'Return branch'] : ['فرع التسليم', 'Dispatch branch'])}
-                {' · '}{line.stockBranchSnapshot.name} · <bdi>{line.stockBranchSnapshot.code}</bdi>
-                {line.stockBranchSnapshot.addressCity && <> · {line.stockBranchSnapshot.addressCity}</>}
-              </div>}
-            </th>
-            <td><bdi>{line.quantity} {item?.snapshotUnit}</bdi></td>
-            <td><bdi>{line.net} {invoice.currency}</bdi></td>
-            <td><bdi>{line.tax} {invoice.currency}</bdi></td>
-          </tr>;
-        })}</tbody>
-        <tfoot><tr>
-          <th scope="row" colSpan={2}>{t(['إجمالي المستند', 'Document totals'])}</th>
-          <td><bdi>{invoice.net} {invoice.currency}</bdi></td>
-          <td><bdi>{invoice.tax} {invoice.currency}</bdi></td>
-        </tr></tfoot>
-      </table>
-    </div>
+    <button type="button" className="button button-subtle" onClick={openPrintReview}>
+      {t(['فتح نسخة للطباعة', 'Open printable copy'])}
+    </button>
+    {printBlocked && <p role="alert">{t(['اسمح بالنوافذ المنبثقة لفتح نسخة الطباعة.', 'Allow pop-ups to open the printable copy.'])}</p>}
   </details>;
 }
 

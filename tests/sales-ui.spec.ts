@@ -249,6 +249,18 @@ test('sales converts an accepted priced quotation into one audited sales order',
   const arabicAmounts = page.getByRole('region', { name: 'المبالغ المرحلة · ' + credit.number });
   await expect(arabicAmounts.getByRole('columnheader', { name: 'الضريبة' })).toBeVisible();
   await expect(arabicAmounts.getByRole('row', { name: /إجمالي المستند/ }).getByRole('cell')).toHaveText(['20 EGP', '2 EGP']);
+  const printPopup = page.waitForEvent('popup');
+  await arabicAmounts.locator('xpath=ancestor::details').getByRole('button', { name: 'فتح نسخة للطباعة' }).click();
+  const printable = await printPopup;
+  await expect(printable.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(printable.getByRole('heading', { name: 'نسخة للمراجعة الداخلية' })).toBeVisible();
+  await expect(printable.getByText(/الفاتورة الأصلية/)).toContainText(invoice.number);
+  await expect(printable.getByText(/المبلغ الإجمالي/)).toContainText('22 EGP');
+  await expect(printable.getByRole('row', { name: /إجمالي المستند/ }).getByRole('cell')).toHaveText(['20 EGP', '2 EGP']);
+  await expect(printable.getByRole('button', { name: 'طباعة', exact: true })).toBeVisible();
+  await printable.emulateMedia({ media: 'print' });
+  await expect(printable.getByRole('button', { name: 'طباعة', exact: true })).toBeHidden();
+  await printable.close();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole('button', { name: 'تبديل اللغة' }).click();
   await page.setViewportSize(desktopViewport);
