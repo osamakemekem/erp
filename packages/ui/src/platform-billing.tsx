@@ -25,6 +25,7 @@ type Subscription = { id: string; tenantId: string; tenantName: string; status: 
   graceUntil: string; cancelAtEnd: boolean; price: Price; nextPrice: Price | null; invoices?: Invoice[] };
 type OwnerData = { subscriptions: Subscription[]; prices: PublicPlanPrice[]; checkoutAvailable: boolean;
   organizations: { id: string; name: string }[]; exportOrganizations: { id: string; name: string }[] };
+type InvoiceHistory = { rows: Invoice[]; total: number; page: number; pageSize: number };
 type AdminData = { prices: Price[]; plans: { id: string; code: string; name: string; active: boolean }[]; subscriptions: Subscription[];
   count: number; pageSize: number; events: { id: string; providerEvent: string; decision: string; createdAt: string;
     mode: 'test' | 'live'; amountMinor: number; currency: string }[] };
@@ -73,7 +74,9 @@ export function BillingOwnerWorkspace() {
   const [data,setData] = useState<OwnerData>();
   const [selected,setSelected] = useState<string>();
   const [exportSelection,setExportSelection] = useState('');
-  const [invoices,setInvoices] = useState<Invoice[]>([]);
+  const [invoicePage,setInvoicePage] = useState(1);
+  const [invoiceRevision,refreshInvoices] = useState(0);
+  const [history,setHistory] = useState<InvoiceHistory & { tenantId: string }>();
   const [offer,setOffer] = useState('');
   const [enrollment,setEnrollment] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -82,11 +85,17 @@ export function BillingOwnerWorkspace() {
     const result = await request<OwnerData>(base);
     setData(result);setSelected((current) => current ?? result.subscriptions[0]?.tenantId);
   },[]);
-  const loadInvoices = useCallback(async () => {
-    if (selected) setInvoices((await request<{ rows: Invoice[] }>(base + '/' + selected + '/invoices')).rows);
-  },[selected]);
   useEffect(() => { void load().catch(() => setError(true)); },[load]);
-  useEffect(() => { setInvoices([]);void loadInvoices().catch(() => setError(true)); },[loadInvoices]);
+  useEffect(() => {
+    if (!selected) return;
+    let current = true;
+    void request<InvoiceHistory>(base + '/' + selected + '/invoices?page=' + invoicePage).then((result) => {
+      if (current) setHistory({ ...result,tenantId: selected });
+    }).catch(() => { if (current) setError(true); });
+    return () => { current = false; };
+  },[selected,invoicePage,invoiceRevision]);
+  const selectedHistory = history?.tenantId === selected ? history : undefined;
+  const invoices = selectedHistory?.page === invoicePage ? selectedHistory.rows : [];
   const subscription = data?.subscriptions.find((item) => item.tenantId === selected);
   const exportOptions = data?.exportOrganizations ?? [];
   const exportOrganization = exportOptions.find((item) => item.id === exportSelection) ?? exportOptions[0];
@@ -94,7 +103,11 @@ export function BillingOwnerWorkspace() {
   async function save(path: string, method: 'POST' | 'PATCH', body: object) {
     if (!selected) return;
     setBusy(true);setError(false);
-    try { await request(base + '/' + selected + path,{ method,body });await Promise.all([load(),loadInvoices()]); }
+    try {
+      await request(base + '/' + selected + path,{ method,body });
+      refreshInvoices((revision) => revision + 1);
+      await load();
+    }
     catch { setError(true); }
     finally { setBusy(false); }
   }
@@ -132,12 +145,12 @@ export function BillingOwnerWorkspace() {
         const { tenantId,priceId } = body as { tenantId: string; priceId: string };
         setBusy(true);setError(false);
         void request(base + '/' + tenantId + '/start',{ method: 'POST',body: { priceId } })
-          .then(async () => { setSelected(tenantId);setEnrollment(false);await load(); })
+          .then(async () => { setSelected(tenantId);setInvoicePage(1);setEnrollment(false);await load(); })
           .catch(() => setError(true)).finally(() => setBusy(false));
       }} />}
     </>}
     {data && subscription && <>
-      <label>{t(labels.organization)}<select value={selected} onChange={(event) => { setSelected(event.target.value);setOffer(''); }}>
+      <label>{t(labels.organization)}<select value={selected} onChange={(event) => { setSelected(event.target.value);setInvoicePage(1);setOffer(''); }}>
         {data.subscriptions.map((row) => <option key={row.tenantId} value={row.tenantId}>{row.tenantName}</option>)}
       </select></label>
       <dl className="enterprise-fields">
@@ -189,6 +202,13 @@ export function BillingOwnerWorkspace() {
           </tr>;
         })}</tbody>
       </table></div>
+      {selectedHistory && selectedHistory.total > selectedHistory.pageSize &&
+        <nav className="platform-inline" aria-label={t(['صفحات فواتير الاشتراك','Subscription invoice pages'])}>
+          <button type="button" disabled={invoicePage === 1} onClick={() => { setError(false);setInvoicePage(invoicePage - 1); }}>
+            {t(['السابق','Previous'])}</button>
+          <button type="button" disabled={invoicePage >= 10000 || invoicePage * selectedHistory.pageSize >= selectedHistory.total}
+            onClick={() => { setError(false);setInvoicePage(invoicePage + 1); }}>{t(['التالي','Next'])}</button>
+        </nav>}
     </>}
   </section>;
 }

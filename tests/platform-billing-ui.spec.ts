@@ -231,6 +231,25 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     await page.reload();
     await expect(page.getByRole('table',{ name: 'Subscription invoices' })).toContainText('7200.00 EGP');
     await expect(page.getByRole('table',{ name: 'Subscription invoices' })).toContainText('Paid');
+    await database.platformBillingInvoice.createMany({ data: Array.from({ length: 20 }, (_, index) => ({
+      tenantId, subscriptionId: paidInvoice.subscriptionId, priceId: paidInvoice.priceId,
+      number: 'HISTORY-' + suffix + '-' + index, status: 'voided' as const,
+      periodStart: paidInvoice.periodStart, periodEnd: paidInvoice.periodEnd,
+      amountMinor: paidInvoice.amountMinor, currency: paidInvoice.currency,
+      createdAt: new Date(paidInvoice.createdAt.getTime() + (index + 1) * 1000),
+    })) });
+    await page.reload();
+    const invoiceTable = page.getByRole('table',{ name: 'Subscription invoices' });
+    const invoicePages = page.getByRole('navigation',{ name: 'Subscription invoice pages' });
+    await expect(invoiceTable).toContainText('HISTORY-' + suffix + '-19');
+    await expect(invoiceTable).not.toContainText(paidInvoice.number);
+    await expect(invoicePages.getByRole('button',{ name: 'Previous' })).toBeDisabled();
+    await invoicePages.getByRole('button',{ name: 'Next' }).click();
+    await expect(invoiceTable.getByRole('row').filter({ hasText: paidInvoice.number })
+      .getByRole('button',{ name: 'Download payment record' })).toBeVisible();
+    await expect(invoicePages.getByRole('button',{ name: 'Next' })).toBeDisabled();
+    await invoicePages.getByRole('button',{ name: 'Previous' }).click();
+    await expect(invoiceTable).toContainText('HISTORY-' + suffix + '-19');
     await loginPage(page,'platform',operator);
     const switchLanguage = page.getByRole('button',{ name: 'تبديل اللغة' });
     if (await switchLanguage.isVisible()) await switchLanguage.click();
