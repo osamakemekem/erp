@@ -39,6 +39,7 @@ export async function organizationTransaction<T>(
   database: PrismaClient,
   actorId: string,
   operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  options?: { timeout: number },
 ) {
   return database.$transaction(async (tx) => {
     await tx.$executeRaw`SET LOCAL ROLE erp_platform_organization`;
@@ -46,7 +47,7 @@ export async function organizationTransaction<T>(
       set_config('erp.tenant_id', '', true), set_config('erp.company_id', '', true),
       set_config('erp.bootstrap_id', '', true), set_config('erp.invite_id', '', true)`;
     return operation(tx);
-  });
+  }, options);
 }
 
 async function setScope(tx: Prisma.TransactionClient, tenantId: string, companyId = '') {

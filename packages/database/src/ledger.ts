@@ -58,7 +58,8 @@ export function ledgerStore(database: PrismaClient, actorId: string, scope: Comp
   const { tenantId, companyId } = scope;
   const key = (id: string) => ({ tenantId_companyId_id: { ...scope, id } });
 
-  const run = <T>(permission: OrganizationPermission, mutate: boolean, task: (tx: Prisma.TransactionClient, baseCurrency: string) => Promise<T>) =>
+  const run = <T>(permission: OrganizationPermission, mutate: boolean, task: (tx: Prisma.TransactionClient, baseCurrency: string) => Promise<T>,
+    options?: { timeout: number }) =>
     organizationTransaction(database, actorId, async (tx) => {
       if (!await organizationPermission(tx, tenantId, 'accounting.view', companyId) ||
         (permission !== 'accounting.view' && !await organizationPermission(tx, tenantId, permission, companyId))) {
@@ -72,7 +73,7 @@ export function ledgerStore(database: PrismaClient, actorId: string, scope: Comp
       const [entitlement] = await tx.$queryRaw<{ allowed: boolean }[]>`SELECT org_feature_permitted(${tenantId}::uuid, 'accounting') AS allowed`;
       if (!entitlement?.allowed) throw new OrganizationError('unavailable');
       return task(tx, company.baseCurrency);
-    });
+    }, options);
 
   async function fx(tx: Prisma.TransactionClient, currency: string, base: string, when: Date) {
     if (currency === base) return { rate: '1', rateDate: when, rateSource: 'base' };
@@ -336,7 +337,7 @@ export function ledgerStore(database: PrismaClient, actorId: string, scope: Comp
           if (!final.closedAt) await tx.ledgerPeriod.update({ where: key(final.id), data: { closedAt: new Date() } });
         }
         return tx.ledgerYear.update({ where: key(id), data: { closedAt: new Date() }, include: { periods: true } });
-      });
+      }, { timeout: 20_000 });
     },
 
     rate(data: Rate) {
