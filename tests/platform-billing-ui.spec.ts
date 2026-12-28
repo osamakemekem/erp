@@ -151,11 +151,13 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     const paidBeforeRefund = await database.platformBillingInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
     const subscriptionBeforeRefund = await subscription();
     const refundReference = 're_billing' + suffix;
+    const formRefundReference = 're_form' + suffix;
     const refundAmount = 120000;
     const refundFixture = { id: refundReference,amount: refundAmount,currency: 'egp',
       payment_intent: settlement.providerTransaction,status: 'succeeded' };
     const refundsReady = reply();
     child.send({ refunds: [refundFixture,
+      { ...refundFixture,id: formRefundReference,amount: 2500 },
       { ...refundFixture,id: 're_pending' + suffix,status: 'pending' },
       { ...refundFixture,id: 're_wrong' + suffix,payment_intent: 'pi_wrong' },
       { ...refundFixture,id: 're_excess' + suffix,amount: 700000 },
@@ -320,6 +322,19 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     await expect(settledEvent).toContainText('Subscription activated');
     const refundEvent = page.getByRole('listitem').filter({ hasText: 'refund:' + refundReference });
     await expect(refundEvent).toContainText('Refund recorded');
+    await page.route('**/platform-api/billing/events/' + settlement.id + '/refunds', async (route) => {
+      const response = await page.request.post(refundUrl,{ headers: adminHeaders,data: route.request().postDataJSON() });
+      await route.fulfill({ response });
+    });
+    await settledEvent.getByRole('button',{ name: 'Record provider refund' }).click();
+    const refundForm = page.getByRole('form',{ name: 'Record provider refund' });
+    await refundForm.getByLabel('Refund reference').fill(formRefundReference);
+    await refundForm.getByLabel('Refund amount').fill('25.00');
+    await refundForm.getByRole('button',{ name: 'Save' }).click();
+    await expect(refundForm).toHaveCount(0);
+    const formRefundEvent = page.getByRole('listitem').filter({ hasText: 'refund:' + formRefundReference });
+    await expect(formRefundEvent).toContainText('25.00 EGP');
+    await expect(formRefundEvent).toContainText('Refund recorded');
   } finally {
     if (child.connected) child.send('close');
     await exited;
