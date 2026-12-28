@@ -391,16 +391,24 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     const linkedRefund = page.getByRole('listitem').filter({ hasText: 'refund:' + manualReference });
     await expect(linkedRefund).toContainText('16.00 EGP');
     await expect(linkedRefund).toContainText('Refund recorded');
-    const coupon = await add('/billing/coupons',{ tenantId: otherTenantId,priceId: monthly.id,code: 'SAVE-' + suffix,
-      amountMinor: 10000,expiresAt: new Date(Date.now() + 86400000).toISOString() });
+    const couponCode = 'SAVE-' + suffix;
+    await page.getByRole('button',{ name: 'Create subscription coupon' }).click();
+    const couponForm = page.getByRole('form',{ name: 'Create subscription coupon' });
+    await couponForm.getByLabel('Organization').selectOption(otherTenantId);
+    await couponForm.getByLabel('Price').selectOption(monthly.id);
+    await couponForm.getByLabel('Coupon code').fill(couponCode);
+    await couponForm.getByLabel('Discount',{ exact: true }).fill('100.00');
+    await couponForm.getByLabel('Expires at').fill(new Date(Date.now() + 2 * 86400000).toISOString().slice(0,16));
+    await couponForm.getByRole('button',{ name: 'Save' }).click();
+    await expect(couponForm).toHaveCount(0);
     const issueCoupon = (scope: string,code: string) => request.post(billing + '/' + scope + '/invoices',{ headers: companyHeaders,data: { code } });
-    expect((await issueCoupon(tenantId,coupon.code)).status()).toBe(404);
-    const discounted = await Promise.all([issueCoupon(otherTenantId,coupon.code.toLowerCase()),issueCoupon(otherTenantId,coupon.code)]);
+    expect((await issueCoupon(tenantId,couponCode)).status()).toBe(404);
+    const discounted = await Promise.all([issueCoupon(otherTenantId,couponCode.toLowerCase()),issueCoupon(otherTenantId,couponCode)]);
     expect(discounted.map((response) => response.status())).toEqual([201,201]);
     const [discountedInvoice,discountedReplay] = await Promise.all(discounted.map((response) => response.json()));
     expect(discountedReplay.id).toBe(discountedInvoice.id);
     expect(await database.platformBillingInvoice.findUniqueOrThrow({ where: { id: discountedInvoice.id } })).toMatchObject({
-      couponCode: coupon.code,discountMinor: 10000,amountMinor: 59000,currency: 'EGP',
+      couponCode,discountMinor: 10000,amountMinor: 59000,currency: 'EGP',
     });
     const discountedCheckout = await request.post(origin + '/api/v1/workspace/billing/' + otherTenantId + '/invoices/' + discountedInvoice.id + '/checkout',{
       headers: companyHeaders,data: { idempotencyKey: randomUUID() },
@@ -408,6 +416,18 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     expect(discountedCheckout.status(),await discountedCheckout.text()).toBe(201);
     const discountedSession = reply();child.send('state');
     expect(await discountedSession).toMatchObject({ session: { amount_total: 59000,currency: 'egp' } });
+    await page.goto(browserOrigin.company + '/billing');
+    await billingOrganization.selectOption(otherTenantId);
+    await page.getByLabel('Coupon code').fill(couponCode);
+    const couponReplayResponse = page.waitForResponse((response) => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname.endsWith('/' + otherTenantId + '/invoices'));
+    await page.getByRole('button',{ name: 'Prepare subscription invoice' }).click();
+    const couponReplay = await couponReplayResponse;
+    expect(couponReplay.status()).toBe(201);
+    expect(await couponReplay.json()).toMatchObject({ id: discountedInvoice.id });
+    const couponRow = page.getByRole('row').filter({ hasText: couponCode });
+    await expect(couponRow).toContainText('590.00 EGP');
+    await expect(couponRow).toContainText('100.00 EGP');
   } finally {
     if (child.connected) child.send('close');
     await exited;

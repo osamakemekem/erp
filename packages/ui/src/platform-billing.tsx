@@ -36,6 +36,8 @@ const recordRefundLabel: Text = ['تسجيل استرداد من مزود الد
 const requestRefundLabel: Text = ['طلب استرداد','Request refund'];
 const refundAmountLabel: Text = ['المبلغ المسترد','Refund amount'];
 const refundReferenceLabel: Text = ['مرجع الاسترداد','Refund reference'];
+const couponCodeLabel: Text = ['رمز القسيمة','Coupon code'];
+const createCouponLabel: Text = ['إنشاء قسيمة اشتراك','Create subscription coupon'];
 const refundRequestStatuses = {
   submitting: ['جارٍ الإرسال','Submitting'],review: ['قيد المراجعة','Needs review'],pending: ['قيد الانتظار','Pending'],
 } satisfies Record<string, Text>;
@@ -187,7 +189,7 @@ export function BillingOwnerWorkspace() {
       </dl>
       <div className="platform-inline">
         {!subscription.cancelAtEnd && subscription.status !== 'canceled' && <>
-            <label>{t(['رمز القسيمة','Coupon code'])}<input value={couponCode} maxLength={32}
+            <label>{t(couponCodeLabel)}<input value={couponCode} maxLength={32}
               onChange={(event) => setCouponCode(event.target.value)} /></label>
             <button type="button" disabled={busy} className="button button-solid"
               onClick={() => void save('/invoices','POST',couponCode.trim() ? { code: couponCode.trim() } : {})}>
@@ -276,12 +278,28 @@ export function BillingAdminWorkspace() {
       { name: 'graceDays',label: ['أيام السماح','Grace days'],kind: 'number',min: 0,max: 30,initial: '0' },
     ],transform: ({ amount,...body }) => ({ ...body,code: String(body.code).toUpperCase(),amountMinor: billingMinorUnits(amount) }) });
   }
+  function openCoupon() {
+    if (!data) return;
+    setEditor({ title: createCouponLabel,path: '/coupons',fields: [
+      { name: 'tenantId',label: labels.organization,kind: 'select',choices: data.subscriptions.map((subscription) => ({
+        id: subscription.tenantId,name: subscription.tenantName,
+      })) },
+      { name: 'priceId',label: labels.price,kind: 'select',choices: data.prices.map((price) => ({
+        id: price.id,name: price.code + ' · ' + billingAmount(price),
+      })) },
+      { name: 'code',label: couponCodeLabel,max: 32 },
+      { name: 'amount',label: ['الخصم','Discount'],kind: 'money' },
+      { name: 'expiresAt',label: ['انتهاء الصلاحية','Expires at'],kind: 'datetime-local' },
+    ],transform: ({ amount,...body }) => ({ ...body,amountMinor: billingMinorUnits(amount) }) });
+  }
   return <section className="enterprise-panel-body enterprise-stack" aria-label={t(['فوترة المنصة','Platform billing'])}>
     <div className="enterprise-panel-title"><h2>{t(['فوترة المنصة','Platform billing'])}</h2>
       <a href="/" className="button button-subtle">{t(['إدارة المنصة','Platform operations'])}</a></div>
     {error && <p role="alert">{t(labels.error)}</p>}
     {data && <>
       <button type="button" className="button button-solid" onClick={openPrice}>{t(labels.publish)}</button>
+      {data.subscriptions.length > 0 && data.prices.length > 0 &&
+        <button type="button" className="button button-subtle" onClick={openCoupon}>{t(createCouponLabel)}</button>}
       {editor && <EnterpriseActionForm key={editor.path} editor={editor} save={(...args) => void save(...args)} cancel={() => setEditor(undefined)} busy={busy} />}
       <div className="enterprise-table-wrap"><table className="enterprise-table" aria-label={t(labels.prices)}><thead><tr>
         {[labels.code,labels.price,labels.period,labels.actions].map((title) => <th key={title[1]} scope="col">{t(title)}</th>)}
