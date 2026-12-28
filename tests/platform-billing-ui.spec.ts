@@ -147,6 +147,35 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     await applyPayment(invoiceId,720000,'evt_paid_' + suffix);
     expect(await subscription()).toMatchObject({ status: 'active',price: { id: annual.id },nextPrice: null });
     expect(await database.platformBillingInvoice.findUnique({ where: { id: invoiceId } })).toMatchObject({ status: 'paid' });
+    const settlement = await database.platformBillingEvent.findFirstOrThrow({ where: { providerEvent: 'evt_paid_' + suffix } });
+    const paidBeforeRefund = await database.platformBillingInvoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    const subscriptionBeforeRefund = await subscription();
+    const refundReference = 're_billing' + suffix;
+    const refundAmount = 120000;
+    const refundFixture = { id: refundReference,amount: refundAmount,currency: 'egp',
+      payment_intent: settlement.providerTransaction,status: 'succeeded' };
+    const refundsReady = reply();
+    child.send({ refunds: [refundFixture,
+      { ...refundFixture,id: 're_pending' + suffix,status: 'pending' },
+      { ...refundFixture,id: 're_wrong' + suffix,payment_intent: 'pi_wrong' },
+      { ...refundFixture,id: 're_excess' + suffix,amount: 700000 },
+    ] });
+    expect(await refundsReady).toBe('refunds-ready');
+    const refundUrl = origin + '/api/v1/platform/billing/events/' + settlement.id + '/refunds';
+    const recordRefund = (reference: string, amountMinor = refundAmount) => request.post(refundUrl,{ headers: adminHeaders,
+      data: { reference,amountMinor } });
+    expect((await recordRefund('re_pending' + suffix)).status()).toBe(409);
+    expect((await recordRefund('re_wrong' + suffix)).status()).toBe(502);
+    const recordedRefunds = await Promise.all([recordRefund(refundReference),recordRefund(refundReference)]);
+    expect(recordedRefunds.map((response) => response.status())).toEqual([201,201]);
+    const [recordedRefund,replayedRefund] = await Promise.all(recordedRefunds.map((response) => response.json()));
+    expect(replayedRefund.id).toBe(recordedRefund.id);
+    expect(recordedRefund).toMatchObject({ decision: 'refundRecorded',amountMinor: refundAmount,currency: 'EGP',
+      providerTransaction: settlement.providerTransaction });
+    expect((await recordRefund('re_excess' + suffix,700000)).status()).toBe(409);
+    expect(await database.platformAudit.count({ where: { action: 'billing.refund.recorded',subject: recordedRefund.id } })).toBe(1);
+    expect(await database.platformBillingInvoice.findUniqueOrThrow({ where: { id: invoiceId } })).toEqual(paidBeforeRefund);
+    expect(await subscription()).toEqual(subscriptionBeforeRefund);
     expect((await request.get(employeePath)).status()).toBe(200);
     const overLimit = await request.post(company + '/branches',{ headers: companyHeaders,data: { name: 'Third branch',code: 'THIRD' } });
     expect(overLimit.status()).toBe(409);
@@ -285,10 +314,12 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     await expect(rejectedEvent).toContainText('Live');
     await expect(rejectedEvent).toContainText('Amount or currency mismatch');
     const settledId = 'evt_paid_' + suffix;
-    const settledEvent = page.getByRole('listitem').filter({ hasText: 'Transaction reference pi_' + settledId }).filter({ hasNotText: /_underpaid|_wrong_currency/ });
+    const settledEvent = page.getByRole('listitem').filter({ hasText: 'Subscription activated' }).filter({ hasText: 'Transaction reference pi_' + settledId });
     const settled = await database.platformBillingEvent.findFirstOrThrow({ where: { providerEvent: settledId } });
     await expect(settledEvent).toContainText('Checkout reference ' + settled.providerOrder);
     await expect(settledEvent).toContainText('Subscription activated');
+    const refundEvent = page.getByRole('listitem').filter({ hasText: 'refund:' + refundReference });
+    await expect(refundEvent).toContainText('Refund recorded');
   } finally {
     if (child.connected) child.send('close');
     await exited;

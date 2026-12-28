@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { finishPlatformBillingCheckout, OrganizationError, platformBillingAdmin, platformBillingOwner, PlatformPolicyError,
   publicBillingPrices, recordPlatformBillingEvent } from '@erp/database';
 import { authOriginAllowed, authService, readCookie, validate, type AuthRuntime } from '../auth/controller.js';
-import { openPaymentCheckout, paymentCallback, PaymentProviderError, refreshStripePayment } from '../organizations/payment-providers.js';
+import { openPaymentCheckout, paymentCallback, PaymentProviderError, refreshPaymentRefund, refreshStripePayment } from '../organizations/payment-providers.js';
 
 export const platformBillingRuntime = Symbol('platformBillingRuntime');
 type BillingRuntime = { secretKey?: string; webhookSecret?: string; origin?: string; live: boolean; transport: typeof fetch };
@@ -62,7 +62,7 @@ export class PlatformBillingPublicController {
 @ApiTags('Platform billing')
 @Controller('platform/billing')
 export class PlatformBillingAdminController {
-  constructor(@Inject(authService) private readonly auth: AuthRuntime) {}
+  constructor(@Inject(authService) private readonly auth: AuthRuntime,@Inject(platformBillingRuntime) private readonly runtime: BillingRuntime) {}
 
   @Get()
   dashboard(@Req() request: Request,@Query() query: unknown) {
@@ -72,6 +72,22 @@ export class PlatformBillingAdminController {
   @Post('prices')
   setPrice(@Req() request: Request,@Body() input: unknown) {
     return this.run(request,(store) => store.addPrice(validate(price,input)));
+  }
+
+  @Post('events/:id/refunds')
+  recordRefund(@Req() request: Request,@Param('id') record: unknown,@Body() input: unknown) {
+    return this.run(request,async (store) => {
+      const paymentId = validate(id,record);
+      const { reference,amountMinor } = validate(z.strictObject({ reference: z.string().regex(/^re_[A-Za-z0-9_]{1,246}$/),
+        amountMinor: z.number().int().positive().max(99999999) }),input);
+      const payment = await store.refundPayment(paymentId);
+      if (!payment.providerTransaction || amountMinor > payment.amountMinor) throw new ConflictException();
+      const config = credentials(this.runtime);
+      if (config.mode !== payment.mode) throw new ConflictException();
+      const refund = await refreshPaymentRefund(config,reference,payment.providerTransaction,amountMinor,payment.currency,this.runtime.transport);
+      if (refund.state !== 'succeeded') throw new ConflictException();
+      return store.recordRefund(paymentId,refund.providerRefund,refund.amount);
+    });
   }
 
   @Patch('prices/:id')

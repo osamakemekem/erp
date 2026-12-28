@@ -28,7 +28,12 @@ type OwnerData = { subscriptions: Subscription[]; prices: PublicPlanPrice[]; che
 type InvoiceHistory = { rows: Invoice[]; total: number; page: number; pageSize: number };
 type AdminData = { prices: Price[]; plans: { id: string; code: string; name: string; active: boolean }[]; subscriptions: Subscription[];
   count: number; pageSize: number; events: { id: string; providerEvent: string; decision: string; createdAt: string;
-    providerOrder: string; providerTransaction: string | null; mode: 'test' | 'live'; amountMinor: number; currency: string }[] };
+    providerOrder: string; providerTransaction: string | null; mode: 'test' | 'live'; amountMinor: number; currency: string; refundable: boolean }[] };
+const recordRefundLabel: Text = ['تسجيل استرداد من مزود الدفع','Record provider refund'];
+function billingMinorUnits(amount: unknown) {
+  const [whole,decimals = ''] = String(amount).split('.');
+  return decimals.length <= 2 ? Number(whole) * 100 + Number(decimals.padEnd(2,'0')) : 0;
+}
 const billingDecisions: Record<string, Text> = {
   amountMismatch: ['المبلغ أو العملة غير مطابقين','Amount or currency mismatch'],
   duplicatePayment: ['الفاتورة مسددة بالفعل','Invoice already paid'],
@@ -36,6 +41,7 @@ const billingDecisions: Record<string, Text> = {
   outsidePeriod: ['السداد بعد انتهاء فترة الفاتورة','Payment after invoice period ended'],
   planIneligible: ['المؤسسة لا تستوفي شروط الخطة','Organization exceeds plan limits'],
   activated: ['تم تفعيل الاشتراك','Subscription activated'],
+  refundRecorded: ['تم تسجيل الاسترداد','Refund recorded'],
   matched: ['تم تحديث حالة الدفع','Payment status updated'],
   ignored: ['لم تتغير حالة الدفع','Payment status unchanged'],
 };
@@ -249,11 +255,7 @@ export function BillingAdminWorkspace() {
       { name: 'interval',label: labels.period,kind: 'select',choices: (['monthly','yearly'] as const).map((id) => ({ id,name: t(billingCadence[id]) })) },
       { name: 'trialDays',label: ['أيام التجربة','Trial days'],kind: 'number',min: 0,max: 90,initial: '0' },
       { name: 'graceDays',label: ['أيام السماح','Grace days'],kind: 'number',min: 0,max: 30,initial: '0' },
-    ],transform: ({ amount,...body }) => {
-      const [whole,decimals = ''] = String(amount).split('.');
-      const amountMinor = decimals.length <= 2 ? Number(whole) * 100 + Number(decimals.padEnd(2,'0')) : 0;
-      return { ...body,code: String(body.code).toUpperCase(),amountMinor };
-    } });
+    ],transform: ({ amount,...body }) => ({ ...body,code: String(body.code).toUpperCase(),amountMinor: billingMinorUnits(amount) }) });
   }
   return <section className="enterprise-panel-body enterprise-stack" aria-label={t(['فوترة المنصة','Platform billing'])}>
     <div className="enterprise-panel-title"><h2>{t(['فوترة المنصة','Platform billing'])}</h2>
@@ -287,6 +289,12 @@ export function BillingAdminWorkspace() {
           {t(billingDecisions[event.decision] ?? [event.decision,event.decision])}
           <div>{t(['مرجع جلسة الدفع','Checkout reference'])}{' '}<bdi>{event.providerOrder}</bdi></div>
           {event.providerTransaction && <div>{t(['مرجع العملية','Transaction reference'])}{' '}<bdi>{event.providerTransaction}</bdi></div>}
+          {event.refundable && <button type="button" className="button button-subtle" disabled={busy} onClick={() => setEditor({
+            title: recordRefundLabel,path: '/events/' + event.id + '/refunds',fields: [
+              { name: 'reference',label: ['مرجع الاسترداد','Refund reference'],max: 249 },
+              { name: 'amount',label: ['المبلغ المسترد','Refund amount'],kind: 'money' },
+            ],transform: ({ reference,amount }) => ({ reference,amountMinor: billingMinorUnits(amount) }),
+          })}>{t(recordRefundLabel)}</button>}
         </li>)}</ul>
       </details>
     </>}

@@ -15,6 +15,7 @@ const checkout = { id: true,provider: true,mode: true,status: true,providerOrder
   checkoutLink: true } satisfies Prisma.PlatformBillingCheckoutSelect;
 const invoice = { id: true,number: true,status: true,amountMinor: true,currency: true,periodStart: true,periodEnd: true,
   paidAt: true } satisfies Prisma.PlatformBillingInvoiceSelect;
+const refundableDecisions = ['activated','outsidePeriod','planIneligible','duplicatePayment','testPayment'];
 
 export function publicBillingPrices(database: PrismaClient) {
   return database.$queryRaw<{ id: string; code: string; planName: string; planNameArabic: string | null; currency: string;
@@ -25,7 +26,36 @@ export function publicBillingPrices(database: PrismaClient) {
 }
 
 export function platformBillingAdmin(database: PrismaClient, actorId: string) {
+  const refundablePayment = (tx: Prisma.TransactionClient, id: string) => tx.platformBillingEvent.findFirstOrThrow({
+    where: { id,provider: 'stripe',providerState: 'paid',providerTransaction: { not: null },tenantId: { not: null },
+      decision: { in: refundableDecisions } },
+  });
   return {
+    refundPayment(id: string) {
+      return platformTransaction(database,(tx) => refundablePayment(tx,id));
+    },
+    recordRefund(id: string, reference: string, amount: number) {
+      return platformTransaction(database,async (tx) => {
+        const payment = await refundablePayment(tx,id);
+        const { provider,mode,tenantId,providerOrder,providerTransaction,currency } = payment;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${providerTransaction},19))::text`;
+        const providerEvent = 'refund:' + reference;
+        const existing = await tx.platformBillingEvent.findUnique({ where: { provider_mode_providerEvent: { provider,mode,providerEvent } } });
+        if (existing) {
+          if (existing.decision !== 'refundRecorded' || existing.providerTransaction !== providerTransaction ||
+            existing.amountMinor !== amount || existing.currency !== currency) throw new OrganizationError('conflict');
+          return existing;
+        }
+        const refunds = await tx.platformBillingEvent.aggregate({ where: { provider,mode,providerTransaction,decision: 'refundRecorded' },
+          _sum: { amountMinor: true } });
+        if ((refunds._sum.amountMinor ?? 0) + amount > payment.amountMinor) throw new OrganizationError('conflict');
+        const recorded = await tx.platformBillingEvent.create({ data: { provider,mode,tenantId,providerOrder,providerTransaction,currency,
+          providerEvent,amountMinor: amount,providerState: 'succeeded',decision: 'refundRecorded' } });
+        await tx.platformAudit.createMany({ data: { actorId,action: 'billing.refund.recorded',subject: recorded.id,
+          metadata: { paymentEventId: payment.id,reference,amountMinor: amount,currency } } });
+        return recorded;
+      });
+    },
     dashboard(page: number) {
       return platformTransaction(database,async (tx) => {
         const [prices,plans,subscriptions,count,events] = await Promise.all([
@@ -37,7 +67,10 @@ export function platformBillingAdmin(database: PrismaClient, actorId: string) {
           tx.platformSubscription.count(),
           tx.platformBillingEvent.findMany({ orderBy: [{ createdAt: 'desc' },{ id: 'desc' }],take: 25 }),
         ]);
-        return { prices,plans,subscriptions,count,events,page,pageSize: 25 };
+        return { prices,plans,subscriptions,count,page,pageSize: 25,events: events.map((event) => ({ ...event,
+          refundable: event.provider === 'stripe' && event.providerState === 'paid' && Boolean(event.tenantId && event.providerTransaction)
+            && refundableDecisions.includes(event.decision),
+        })) };
       });
     },
     addPrice(data: PriceData) {

@@ -11,6 +11,7 @@ let session = {};
 let paymentRequests = 0;
 let providerRefunds = 0;
 let lastRefund = {};
+const billingRefunds = new Map();
 
 async function transport(url,config) {
   const endpoint = new URL(String(url));
@@ -33,6 +34,8 @@ async function transport(url,config) {
     return Response.json(lastRefund);
   }
   if (endpoint.pathname === '/v1/refunds/re_fixture1') return Response.json({ ...lastRefund,status: 'succeeded' });
+  const billingRefund = billingRefunds.get(endpoint.pathname);
+  if (billingRefund && config.method !== 'POST') return Response.json(billingRefund);
   throw new Error('Unexpected fixture request');
 }
 
@@ -44,6 +47,10 @@ const app = await createApp(env,deps.probe,deps,deps.auth,transport);
 await app.listen(0,'127.0.0.1');
 process.send({ origin: await app.getUrl() });
 process.on('message',async (command) => {
+  if (billing && command?.refunds) {
+    for (const refund of command.refunds) billingRefunds.set('/v1/refunds/' + refund.id,refund);
+    process.send('refunds-ready');
+  }
   if (command === 'state') process.send({ session,paymentRequests,providerRefunds });
   if (command === 'close') {
     await app.close();
