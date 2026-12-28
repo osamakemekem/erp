@@ -4,7 +4,7 @@ Updated 2026-12-27. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 147 | 101 | 1 | 19 | 7 | 10 | 9 | 46 |
+| 14 | 1 | 147 | 102 | 0 | 19 | 7 | 10 | 9 | 45 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -58,7 +58,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P05-002.04 | Verified. Standard and restricted Chromium confirmed that the exact amount in USD left the EGP invoice, checkout and subscription unchanged. The subsequent EGP payment activated the term. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52153168786) |
 | P05-002.05 | Verified. Standard and restricted Chromium found an older paid invoice and its payment record beyond the latest 20 rows, returned to page one and switched organizations from page two without carrying over invoices. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52153599643) |
 | P05-002.06 | Verified. Standard and restricted Chromium checked the checkout and transaction references and localized settlement outcome in the operator billing list. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52154554080) |
-| P05-002.07 | Implemented. An operator can record a completed provider refund after matching it to the original payment, with an audit record and invoice preservation. [Canonical CI pending](https://github.com/osamakemekem/erp/actions/runs/52264586073) |
+| P05-002.07 | Verified. Standard and restricted Chromium recorded a completed synthetic refund through the operator API, replayed it concurrently with one audit entry, rejected invalid cases, and checked the refund row and unchanged invoice and subscription. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52264586073) |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
 | P01-007.02 | Verified. Invalid workbook contents return HTTP 400. Reader deadlines and failures return HTTP 503 with bounded operational logging. Three Jest and nine focused restricted API tests passed. |
 | P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |
