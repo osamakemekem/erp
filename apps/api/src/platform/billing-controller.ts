@@ -14,6 +14,7 @@ type BillingRuntime = { secretKey?: string; webhookSecret?: string; origin?: str
 const id = z.uuid();
 const refundAmount = z.number().int().positive().max(99999999);
 const refundRetryWindowMs = 23 * 60 * 60 * 1000;
+const couponCode = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,31}$/);
 const page = z.coerce.number().int().min(1).max(10000).default(1);
 const price = z.strictObject({ planId: id,code: z.string().trim().regex(/^[A-Z0-9][A-Z0-9_-]{0,31}$/),
   currency: z.enum(['EGP','USD','EUR','GBP','AED','SAR']),amountMinor: z.number().int().min(1).max(99999999),
@@ -81,6 +82,15 @@ export class PlatformBillingAdminController {
   @Post('prices')
   setPrice(@Req() request: Request,@Body() input: unknown) {
     return this.run(request,(store) => store.addPrice(validate(price,input)));
+  }
+
+  @Post('coupons')
+  addCoupon(@Req() request: Request,@Body() input: unknown) {
+    return this.run(request,(store) => {
+      const data = validate(z.strictObject({ tenantId: id,priceId: id,code: couponCode,amountMinor: refundAmount,
+        expiresAt: z.iso.datetime() }),input);
+      return store.addCoupon({ ...data,expiresAt: new Date(data.expiresAt) });
+    });
   }
 
   @Post('events/:id/refunds')
@@ -181,8 +191,8 @@ export class PlatformBillingOwnerController {
   @Post(':tenantId/invoices')
   issue(@Req() request: Request,@Param('tenantId') tenant: unknown,@Body() input: unknown) {
     return this.run(request,(store) => {
-      validate(z.strictObject({}),input);
-      return store.prepare(validate(id,tenant));
+      const { code } = validate(z.strictObject({ code: couponCode.optional() }),input);
+      return store.prepare(validate(id,tenant),code);
     });
   }
 

@@ -11,7 +11,7 @@ export type PublicPlanPrice = { id: string; code: string; planName: string; plan
 type Price = Pick<PublicPlanPrice,'id' | 'code' | 'currency' | 'amountMinor' | 'interval' | 'trialDays'> & { active: boolean };
 type Checkout = { id: string; mode: 'test' | 'live'; status: keyof typeof states; url: string | null; providerOrder: string | null };
 type Invoice = { id: string; number: string; periodStart: string; periodEnd: string; status: keyof typeof states;
-  currency: string; amountMinor: number; paidAt?: string | null; checkouts?: Checkout[] };
+  currency: string; amountMinor: number; paidAt?: string | null; discountMinor: number; couponCode: string | null; checkouts?: Checkout[] };
 
 function downloadBillingJson(filename: string, data: unknown) {
   const address = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
@@ -103,6 +103,7 @@ export function BillingOwnerWorkspace() {
   const [invoiceRevision,refreshInvoices] = useState(0);
   const [history,setHistory] = useState<InvoiceHistory & { tenantId: string }>();
   const [offer,setOffer] = useState('');
+  const [couponCode,setCouponCode] = useState('');
   const [enrollment,setEnrollment] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState(false);
@@ -175,7 +176,7 @@ export function BillingOwnerWorkspace() {
       }} />}
     </>}
     {data && subscription && <>
-      <label>{t(labels.organization)}<select value={selected} onChange={(event) => { setSelected(event.target.value);setInvoicePage(1);setOffer(''); }}>
+      <label>{t(labels.organization)}<select value={selected} onChange={(event) => { setSelected(event.target.value);setInvoicePage(1);setOffer('');setCouponCode(''); }}>
         {data.subscriptions.map((row) => <option key={row.tenantId} value={row.tenantId}>{row.tenantName}</option>)}
       </select></label>
       <dl className="enterprise-fields">
@@ -186,7 +187,10 @@ export function BillingOwnerWorkspace() {
       </dl>
       <div className="platform-inline">
         {!subscription.cancelAtEnd && subscription.status !== 'canceled' && <>
-          <button type="button" disabled={busy} className="button button-solid" onClick={() => void save('/invoices','POST',{})}>
+            <label>{t(['رمز القسيمة','Coupon code'])}<input value={couponCode} maxLength={32}
+              onChange={(event) => setCouponCode(event.target.value)} /></label>
+            <button type="button" disabled={busy} className="button button-solid"
+              onClick={() => void save('/invoices','POST',couponCode.trim() ? { code: couponCode.trim() } : {})}>
             {t(['تجهيز فاتورة الاشتراك','Prepare subscription invoice'])}</button>
           <button type="button" disabled={busy} className="button button-subtle" onClick={() => void save('/subscription','PATCH',{ action: 'cancel' })}>
             {t(['إلغاء التجديد','Cancel renewal'])}</button>
@@ -208,7 +212,10 @@ export function BillingOwnerWorkspace() {
           const attempt = invoice.checkouts?.[0];
           const paidAt = invoice.status === 'paid' ? invoice.paidAt : null;
           return <tr key={invoice.id}><td><bdi>{invoice.number}</bdi></td>
-            <td><bdi>{invoice.periodStart.slice(0,10)} – {invoice.periodEnd.slice(0,10)}</bdi></td><td><bdi>{billingAmount(invoice)}</bdi></td>
+          <td><bdi>{invoice.periodStart.slice(0,10)} – {invoice.periodEnd.slice(0,10)}</bdi></td><td><bdi>{billingAmount(invoice)}</bdi>
+            {invoice.couponCode && <div>{t(['خصم القسيمة','Coupon discount'])}{' '}<bdi>{invoice.couponCode} · {billingAmount({
+              amountMinor: invoice.discountMinor,currency: invoice.currency,
+            })}</bdi></div>}</td>
             <td>{t(states[invoice.status])}{attempt?.mode === 'test' && ' · ' + t(['دفع تجريبي','Test payment'])}</td>
             <td>{payable && attempt?.url && <a href={attempt.url} target="_blank" rel="noreferrer">{t(['فتح الدفع','Open checkout'])}</a>}
               {payable && attempt?.providerOrder && attempt.status === 'open' && <button type="button" className="button button-subtle" disabled={busy}

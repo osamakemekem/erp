@@ -391,6 +391,23 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     const linkedRefund = page.getByRole('listitem').filter({ hasText: 'refund:' + manualReference });
     await expect(linkedRefund).toContainText('16.00 EGP');
     await expect(linkedRefund).toContainText('Refund recorded');
+    const coupon = await add('/billing/coupons',{ tenantId: otherTenantId,priceId: monthly.id,code: 'SAVE-' + suffix,
+      amountMinor: 10000,expiresAt: new Date(Date.now() + 86400000).toISOString() });
+    const issueCoupon = (scope: string,code: string) => request.post(billing + '/' + scope + '/invoices',{ headers: companyHeaders,data: { code } });
+    expect((await issueCoupon(tenantId,coupon.code)).status()).toBe(404);
+    const discounted = await Promise.all([issueCoupon(otherTenantId,coupon.code.toLowerCase()),issueCoupon(otherTenantId,coupon.code)]);
+    expect(discounted.map((response) => response.status())).toEqual([201,201]);
+    const [discountedInvoice,discountedReplay] = await Promise.all(discounted.map((response) => response.json()));
+    expect(discountedReplay.id).toBe(discountedInvoice.id);
+    expect(await database.platformBillingInvoice.findUniqueOrThrow({ where: { id: discountedInvoice.id } })).toMatchObject({
+      couponCode: coupon.code,discountMinor: 10000,amountMinor: 59000,currency: 'EGP',
+    });
+    const discountedCheckout = await request.post(origin + '/api/v1/workspace/billing/' + otherTenantId + '/invoices/' + discountedInvoice.id + '/checkout',{
+      headers: companyHeaders,data: { idempotencyKey: randomUUID() },
+    });
+    expect(discountedCheckout.status(),await discountedCheckout.text()).toBe(201);
+    const discountedSession = reply();child.send('state');
+    expect(await discountedSession).toMatchObject({ session: { amount_total: 59000,currency: 'egp' } });
   } finally {
     if (child.connected) child.send('close');
     await exited;

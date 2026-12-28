@@ -14,7 +14,7 @@ const price = { id: true,code: true,planId: true,currency: true,amountMinor: tru
 const checkout = { id: true,provider: true,mode: true,status: true,providerOrder: true,errorCode: true,createdAt: true,
   checkoutLink: true } satisfies Prisma.PlatformBillingCheckoutSelect;
 const invoice = { id: true,number: true,status: true,amountMinor: true,currency: true,periodStart: true,periodEnd: true,
-  paidAt: true } satisfies Prisma.PlatformBillingInvoiceSelect;
+  paidAt: true,discountMinor: true,couponCode: true } satisfies Prisma.PlatformBillingInvoiceSelect;
 const refundableDecisions = ['activated','outsidePeriod','planIneligible','duplicatePayment','testPayment'];
 const activeRefundStatuses = ['submitting','review','pending'] as const;
 
@@ -49,6 +49,17 @@ export function platformBillingAdmin(database: PrismaClient, actorId: string) {
     }
   }
   return {
+    addCoupon(data: { tenantId: string; priceId: string; code: string; amountMinor: number; expiresAt: Date }) {
+      return platformTransaction(database,async (tx) => {
+        const price = await tx.platformPlanPrice.findUniqueOrThrow({ where: { id: data.priceId },select: { amountMinor: true } });
+        await tx.platformSubscription.findUniqueOrThrow({ where: { tenantId: data.tenantId },select: { id: true } });
+        if (data.amountMinor >= price.amountMinor || data.expiresAt <= new Date()) throw new OrganizationError('conflict');
+        const coupon = await tx.platformBillingCoupon.create({ data });
+        await tx.platformAudit.createMany({ data: { actorId,action: 'billing.coupon.created',subject: coupon.id,
+          metadata: { ...data,expiresAt: data.expiresAt.toISOString() } } });
+        return coupon;
+      });
+    },
     reserveRefund(id: string, requestId: string, amountMinor: number) {
       return platformTransaction(database,async (tx) => {
         const payment = await lockedPayment(tx,id);
@@ -201,9 +212,11 @@ export function platformBillingOwner(database: PrismaClient, actorId: string, se
         return { id: result.id };
       });
     },
-    prepare(tenantId: string) {
+    prepare(tenantId: string, couponCode?: string) {
       return run(async (tx) => {
-        const [result] = await tx.$queryRaw<{ id: string | null }[]>`SELECT billing_prepare_invoice(${tenantId}::uuid) AS id`;
+        const [result] = couponCode
+          ? await tx.$queryRaw<{ id: string | null }[]>`SELECT billing_prepare_coupon_invoice(${tenantId}::uuid,${couponCode}) AS id`
+          : await tx.$queryRaw<{ id: string | null }[]>`SELECT billing_prepare_invoice(${tenantId}::uuid) AS id`;
         if (!result?.id) throw new OrganizationError('unavailable');
         return { id: result.id };
       });
