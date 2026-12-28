@@ -376,6 +376,15 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     await expect(pendingRequests).toHaveCount(0);
     await page.getByText('Platform billing events',{ exact: true }).click();
     await expect(page.getByRole('listitem').filter({ hasText: '15.00 EGP' })).toContainText('Refund recorded');
+    await settledEvent.getByRole('button',{ name: 'Request refund',exact: true }).click();
+    await initiationForm.getByLabel('Refund amount').fill('16.00');
+    await initiationForm.getByRole('button',{ name: 'Save' }).click();
+    await expect(pendingRequests).toContainText('16.00 EGP');
+    await pendingRequests.getByRole('button',{ name: 'Record provider refund',exact: true }).click();
+    await expect(refundForm.getByLabel('Refund reference')).toHaveValue(/^re_init/);
+    await refundForm.getByRole('button',{ name: 'Save' }).click();
+    await expect(pendingRequests).toHaveCount(0);
+    await expect(page.getByRole('listitem').filter({ hasText: '16.00 EGP' })).toContainText('Refund recorded');
   } finally {
     if (child.connected) child.send('close');
     await exited;
