@@ -353,6 +353,29 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     const formRefundEvent = page.getByRole('listitem').filter({ hasText: 'refund:' + formRefundReference });
     await expect(formRefundEvent).toContainText('25.00 EGP');
     await expect(formRefundEvent).toContainText('Refund recorded');
+    await expect(settledEvent.getByRole('button',{ name: 'Request refund',exact: true })).toHaveCount(0);
+    await page.route((url) => url.pathname === '/platform-api/billing',async (route) => {
+      const query = new URL(route.request().url()).search;
+      await route.fulfill({ response: await page.request.get(origin + '/api/v1/platform/billing' + query) });
+    });
+    await page.route('**/platform-api/billing/events/' + settlement.id + '/refund-requests',async (route) => {
+      const response = await page.request.post(origin + initiationPath,{ headers: adminHeaders,data: route.request().postDataJSON() });
+      await route.fulfill({ response });
+    });
+    await page.reload();
+    await page.getByText('Platform billing events',{ exact: true }).click();
+    await settledEvent.getByRole('button',{ name: 'Request refund',exact: true }).click();
+    const initiationForm = page.getByRole('form',{ name: 'Request refund',exact: true });
+    await initiationForm.getByLabel('Refund amount').fill('15.00');
+    await initiationForm.getByRole('button',{ name: 'Save' }).click();
+    const pendingRequests = page.getByRole('region',{ name: 'Open refund requests' });
+    await expect(pendingRequests).toContainText('15.00 EGP');
+    await expect(pendingRequests).toContainText('Pending');
+    await page.reload();
+    await pendingRequests.getByRole('button',{ name: 'Continue refund' }).click();
+    await expect(pendingRequests).toHaveCount(0);
+    await page.getByText('Platform billing events',{ exact: true }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: '15.00 EGP' })).toContainText('Refund recorded');
   } finally {
     if (child.connected) child.send('close');
     await exited;

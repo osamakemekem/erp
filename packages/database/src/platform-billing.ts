@@ -109,7 +109,7 @@ export function platformBillingAdmin(database: PrismaClient, actorId: string) {
     },
     dashboard(page: number) {
       return platformTransaction(database,async (tx) => {
-        const [prices,plans,subscriptions,count,events] = await Promise.all([
+        const [prices,plans,subscriptions,count,events,refundRequests] = await Promise.all([
           tx.platformPlanPrice.findMany({ select: price,orderBy: { code: 'asc' } }),
           tx.platformPlan.findMany({ select: { id: true,code: true,name: true,active: true },orderBy: { code: 'asc' } }),
           tx.platformSubscription.findMany({ select: { id: true,tenantId: true,tenantName: true,status: true,serviceUntil: true,
@@ -117,8 +117,12 @@ export function platformBillingAdmin(database: PrismaClient, actorId: string) {
             orderBy: [{ createdAt: 'desc' },{ id: 'asc' }],skip: 25 * (page - 1),take: 25 }),
           tx.platformSubscription.count(),
           tx.platformBillingEvent.findMany({ orderBy: [{ createdAt: 'desc' },{ id: 'desc' }],take: 25 }),
+          tx.platformBillingRefundRequest.findMany({ where: { status: { in: [...activeRefundStatuses] } },
+            orderBy: [{ createdAt: 'asc' },{ id: 'asc' }],take: 25,
+            select: { id: true,paymentEventId: true,amountMinor: true,status: true,providerRefund: true,createdAt: true,
+              paymentEvent: { select: { currency: true,mode: true,providerTransaction: true } } } }),
         ]);
-        return { prices,plans,subscriptions,count,page,pageSize: 25,events: events.map((event) => ({ ...event,
+        return { prices,plans,subscriptions,count,page,pageSize: 25,refundRequests,events: events.map((event) => ({ ...event,
           refundable: event.provider === 'stripe' && event.providerState === 'paid' && Boolean(event.tenantId && event.providerTransaction)
             && refundableDecisions.includes(event.decision),
         })) };

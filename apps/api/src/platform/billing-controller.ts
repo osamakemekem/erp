@@ -69,7 +69,13 @@ export class PlatformBillingAdminController {
 
   @Get()
   dashboard(@Req() request: Request,@Query() query: unknown) {
-    return this.run(request,(store) => store.dashboard(validate(z.strictObject({ page }),query).page));
+    return this.run(request,async (store) => {
+      const result = await store.dashboard(validate(z.strictObject({ page }),query).page);
+      const { secretKey,webhookSecret,origin,live,refundsEnabled } = this.runtime;
+      const mode = secretKey?.split('_')[1] === 'live' ? 'live' : 'test';
+      const refundMode = refundsEnabled && secretKey && webhookSecret && origin && (mode === 'test' || live) ? mode : null;
+      return { ...result,refundMode };
+    });
   }
 
   @Post('prices')

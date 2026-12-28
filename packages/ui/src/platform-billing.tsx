@@ -27,9 +27,18 @@ type OwnerData = { subscriptions: Subscription[]; prices: PublicPlanPrice[]; che
   organizations: { id: string; name: string }[]; exportOrganizations: { id: string; name: string }[] };
 type InvoiceHistory = { rows: Invoice[]; total: number; page: number; pageSize: number };
 type AdminData = { prices: Price[]; plans: { id: string; code: string; name: string; active: boolean }[]; subscriptions: Subscription[];
+  refundMode: 'test' | 'live' | null; refundRequests: { id: string; paymentEventId: string; amountMinor: number;
+    status: 'submitting' | 'review' | 'pending'; providerRefund: string | null; createdAt: string;
+    paymentEvent: { currency: string; mode: 'test' | 'live'; providerTransaction: string | null } }[];
   count: number; pageSize: number; events: { id: string; providerEvent: string; decision: string; createdAt: string;
     providerOrder: string; providerTransaction: string | null; mode: 'test' | 'live'; amountMinor: number; currency: string; refundable: boolean }[] };
 const recordRefundLabel: Text = ['تسجيل استرداد من مزود الدفع','Record provider refund'];
+const requestRefundLabel: Text = ['طلب استرداد','Request refund'];
+const refundAmountLabel: Text = ['المبلغ المسترد','Refund amount'];
+const refundReferenceLabel: Text = ['مرجع الاسترداد','Refund reference'];
+const refundRequestStatuses = {
+  submitting: ['جارٍ الإرسال','Submitting'],review: ['قيد المراجعة','Needs review'],pending: ['قيد الانتظار','Pending'],
+} satisfies Record<string, Text>;
 function billingMinorUnits(amount: unknown) {
   const [whole,decimals = ''] = String(amount).split('.');
   return decimals.length <= 2 ? Number(whole) * 100 + Number(decimals.padEnd(2,'0')) : 0;
@@ -242,7 +251,10 @@ export function BillingAdminWorkspace() {
   async function save(path: string,method: 'POST' | 'PATCH',body: object) {
     setBusy(true);setError(false);
     try { await request(base + path,{ method,body });setEditor(undefined);await load(); }
-    catch { setError(true); }
+    catch {
+      setError(true);
+      if (path.endsWith('/refund-requests')) await load().catch(() => undefined);
+    }
     finally { setBusy(false); }
   }
   function openPrice() {
@@ -263,7 +275,7 @@ export function BillingAdminWorkspace() {
     {error && <p role="alert">{t(labels.error)}</p>}
     {data && <>
       <button type="button" className="button button-solid" onClick={openPrice}>{t(labels.publish)}</button>
-      {editor && <EnterpriseActionForm editor={editor} save={(...args) => void save(...args)} cancel={() => setEditor(undefined)} busy={busy} />}
+      {editor && <EnterpriseActionForm key={editor.path} editor={editor} save={(...args) => void save(...args)} cancel={() => setEditor(undefined)} busy={busy} />}
       <div className="enterprise-table-wrap"><table className="enterprise-table" aria-label={t(labels.prices)}><thead><tr>
         {[labels.code,labels.price,labels.period,labels.actions].map((title) => <th key={title[1]} scope="col">{t(title)}</th>)}
       </tr></thead><tbody>{data.prices.map((item) => <tr key={item.id}>
@@ -291,12 +303,35 @@ export function BillingAdminWorkspace() {
           {event.providerTransaction && <div>{t(['مرجع العملية','Transaction reference'])}{' '}<bdi>{event.providerTransaction}</bdi></div>}
           {event.refundable && <button type="button" className="button button-subtle" disabled={busy} onClick={() => setEditor({
             title: recordRefundLabel,path: '/events/' + event.id + '/refunds',fields: [
-              { name: 'reference',label: ['مرجع الاسترداد','Refund reference'],max: 249 },
-              { name: 'amount',label: ['المبلغ المسترد','Refund amount'],kind: 'money' },
+              { name: 'reference',label: refundReferenceLabel,max: 249 },
+              { name: 'amount',label: refundAmountLabel,kind: 'money' },
             ],transform: ({ reference,amount }) => ({ reference,amountMinor: billingMinorUnits(amount) }),
           })}>{t(recordRefundLabel)}</button>}
+          {event.refundable && event.mode === data.refundMode && <button type="button" className="button button-subtle" disabled={busy}
+            onClick={() => setEditor({ title: requestRefundLabel,path: '/events/' + event.id + '/refund-requests',requestKey: true,
+              fields: [{ name: 'amount',label: refundAmountLabel,kind: 'money' }],
+              transform: ({ idempotencyKey,amount }) => ({ idempotencyKey,amountMinor: billingMinorUnits(amount) }),
+            })}>{t(requestRefundLabel)}</button>}
         </li>)}</ul>
       </details>
+      {data.refundRequests.length > 0 && <section aria-label={t(['طلبات الاسترداد المفتوحة','Open refund requests'])}>
+        <h3>{t(['طلبات الاسترداد المفتوحة','Open refund requests'])}</h3>
+        <ul>{data.refundRequests.map((item) => <li key={item.id}>
+          <bdi>{item.createdAt.slice(0,10)} · {item.paymentEvent.providerTransaction} · {billingAmount({
+            amountMinor: item.amountMinor,currency: item.paymentEvent.currency,
+          })}</bdi>{' · '}{t(refundRequestStatuses[item.status])}
+          {item.providerRefund && <div><bdi>{item.providerRefund}</bdi></div>}
+          {item.paymentEvent.mode === data.refundMode && <button type="button" className="button button-subtle" disabled={busy}
+            onClick={() => void save('/events/' + item.paymentEventId + '/refund-requests','POST',{
+              idempotencyKey: item.id,amountMinor: item.amountMinor,
+            })}>{t(['متابعة الاسترداد','Continue refund'])}</button>}
+          <button type="button" className="button button-subtle" disabled={busy} onClick={() => setEditor({
+            title: recordRefundLabel,path: '/events/' + item.paymentEventId + '/refunds',fields: [
+              { name: 'reference',label: refundReferenceLabel,max: 249,initial: item.providerRefund ?? '' },
+            ],transform: ({ reference }) => ({ reference,amountMinor: item.amountMinor,requestId: item.id }),
+          })}>{t(recordRefundLabel)}</button>
+        </li>)}</ul>
+      </section>}
     </>}
   </section>;
 }
