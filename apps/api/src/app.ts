@@ -106,7 +106,8 @@ export async function createApp(env: ApiEnv, probe: ReadinessProbe, shutdown: On
       { provide: paymentRuntime, useValue: { origin: env.PAYMENT_PUBLIC_API_ORIGIN, live: env.PAYMENT_LIVE_ENABLED, transport: paymentTransport } },
       { provide: backupPolicy,useValue: { enabled: env.ERP_BACKUP_ENABLED,restore: Boolean(env.ERP_BACKUP_RESTORE_DATABASE_URL) } },
       { provide: platformBillingRuntime, useValue: { secretKey: env.PLATFORM_BILLING_STRIPE_KEY,webhookSecret: env.PLATFORM_BILLING_WEBHOOK_SECRET,
-        origin: env.PAYMENT_PUBLIC_API_ORIGIN,live: env.PAYMENT_LIVE_ENABLED,transport: paymentTransport } },
+        origin: env.PAYMENT_PUBLIC_API_ORIGIN,live: env.PAYMENT_LIVE_ENABLED,refundsEnabled: env.PLATFORM_BILLING_REFUNDS_ENABLED,
+        transport: paymentTransport } },
     ],
   })
   class AppModule {}

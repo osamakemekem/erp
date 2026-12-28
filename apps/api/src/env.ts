@@ -33,6 +33,7 @@ const schema = z.object({
     return url.protocol === 'https:' && url.origin === value;
   }).optional(),
   PAYMENT_LIVE_ENABLED: z.enum(['true','false']).default('false').transform((value) => value === 'true'),
+  PLATFORM_BILLING_REFUNDS_ENABLED: z.enum(['true','false']).default('false').transform((value) => value === 'true'),
   PLATFORM_BILLING_STRIPE_KEY: z.string().regex(/^(sk|rk)_(test|live)_[a-zA-Z0-9]+$/).max(256).optional(),
   PLATFORM_BILLING_WEBHOOK_SECRET: z.string().regex(/^whsec_[a-zA-Z0-9]+$/).max(256).optional(),
   ERP_BACKUP_ENABLED: z.enum(['true','false']).default('false').transform((value) => value === 'true'),

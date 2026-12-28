@@ -175,6 +175,24 @@ test('a new subscriber configures its workspace, receives entitlements and renew
     expect(recordedRefund).toMatchObject({ decision: 'refundRecorded',amountMinor: refundAmount,currency: 'EGP',
       providerTransaction: settlement.providerTransaction });
     expect((await recordRefund('re_excess' + suffix,700000)).status()).toBe(409);
+    const initiationPath = '/api/v1/platform/billing/events/' + settlement.id + '/refund-requests';
+    const initiation = { idempotencyKey: randomUUID(),amountMinor: 10000 };
+    const requestRefund = (data: typeof initiation) => request.post(origin + initiationPath,{ headers: adminHeaders,data });
+    expect((await request.post(apiOrigin + initiationPath,{ headers: adminHeaders,data: initiation })).status()).toBe(503);
+    const requestedRefund = await requestRefund(initiation);
+    expect(requestedRefund.status(),await requestedRefund.text()).toBe(201);
+    expect(await requestedRefund.json()).toMatchObject({ status: 'pending',amountMinor: 10000 });
+    expect((await requestRefund({ ...initiation,amountMinor: 20000 })).status()).toBe(409);
+    expect((await requestRefund({ idempotencyKey: randomUUID(),amountMinor: 595000 })).status()).toBe(409);
+    const completedRefund = await requestRefund(initiation);
+    expect(completedRefund.status(),await completedRefund.text()).toBe(201);
+    const initiated = await completedRefund.json();
+    expect(initiated).toMatchObject({ id: initiation.idempotencyKey,status: 'succeeded',amountMinor: 10000 });
+    expect(await (await requestRefund(initiation)).json()).toEqual(initiated);
+    expect(await database.platformBillingEvent.count({ where: { providerEvent: 'refund:' + initiated.providerRefund } })).toBe(1);
+    expect(await database.platformAudit.count({ where: { action: 'billing.refund.requested',subject: initiated.id } })).toBe(1);
+    const providerState = reply();child.send('state');
+    expect(await providerState).toMatchObject({ providerRefunds: 1 });
     expect(await database.platformAudit.count({ where: { action: 'billing.refund.recorded',subject: recordedRefund.id } })).toBe(1);
     expect(await database.platformBillingInvoice.findUniqueOrThrow({ where: { id: invoiceId } })).toEqual(paidBeforeRefund);
     expect(await subscription()).toEqual(subscriptionBeforeRefund);

@@ -1462,9 +1462,22 @@ model PlatformBillingEvent {
   providerState String @db.VarChar(16)
   decision String @db.VarChar(24)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+  refundRequests PlatformBillingRefundRequest[]
 
   @@unique([provider,mode,providerEvent])
   @@index([tenantId,createdAt])
+}
+
+model PlatformBillingRefundRequest {
+  id String @id @db.Uuid
+  paymentEventId String @db.Uuid
+  paymentEvent PlatformBillingEvent @relation(fields: [paymentEventId], references: [id], onDelete: Restrict)
+  amountMinor Int
+  status PaymentRefundStatus
+  providerRefund String? @db.VarChar(256)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([paymentEventId, status])
 }
 
 model PlatformFeature {

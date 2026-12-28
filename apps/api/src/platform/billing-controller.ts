@@ -6,11 +6,14 @@ import { z } from 'zod';
 import { finishPlatformBillingCheckout, OrganizationError, platformBillingAdmin, platformBillingOwner, PlatformPolicyError,
   publicBillingPrices, recordPlatformBillingEvent } from '@erp/database';
 import { authOriginAllowed, authService, readCookie, validate, type AuthRuntime } from '../auth/controller.js';
-import { openPaymentCheckout, paymentCallback, PaymentProviderError, refreshPaymentRefund, refreshStripePayment } from '../organizations/payment-providers.js';
+import { openPaymentCheckout, paymentCallback, PaymentProviderError, refreshPaymentRefund, refreshStripePayment,
+  requestPaymentRefund } from '../organizations/payment-providers.js';
 
 export const platformBillingRuntime = Symbol('platformBillingRuntime');
-type BillingRuntime = { secretKey?: string; webhookSecret?: string; origin?: string; live: boolean; transport: typeof fetch };
+type BillingRuntime = { secretKey?: string; webhookSecret?: string; origin?: string; live: boolean; refundsEnabled: boolean; transport: typeof fetch };
 const id = z.uuid();
+const refundAmount = z.number().int().positive().max(99999999);
+const refundRetryWindowMs = 23 * 60 * 60 * 1000;
 const page = z.coerce.number().int().min(1).max(10000).default(1);
 const price = z.strictObject({ planId: id,code: z.string().trim().regex(/^[A-Z0-9][A-Z0-9_-]{0,31}$/),
   currency: z.enum(['EGP','USD','EUR','GBP','AED','SAR']),amountMinor: z.number().int().min(1).max(99999999),
@@ -78,15 +81,38 @@ export class PlatformBillingAdminController {
   recordRefund(@Req() request: Request,@Param('id') record: unknown,@Body() input: unknown) {
     return this.run(request,async (store) => {
       const paymentId = validate(id,record);
-      const { reference,amountMinor } = validate(z.strictObject({ reference: z.string().regex(/^re_[A-Za-z0-9_]{1,246}$/),
-        amountMinor: z.number().int().positive().max(99999999) }),input);
+      const { reference,amountMinor,requestId } = validate(z.strictObject({ reference: z.string().regex(/^re_[A-Za-z0-9_]{1,246}$/),
+        amountMinor: refundAmount,requestId: id.optional() }),input);
       const payment = await store.refundPayment(paymentId);
       if (!payment.providerTransaction || amountMinor > payment.amountMinor) throw new ConflictException();
       const config = credentials(this.runtime);
       if (config.mode !== payment.mode) throw new ConflictException();
       const refund = await refreshPaymentRefund(config,reference,payment.providerTransaction,amountMinor,payment.currency,this.runtime.transport);
       if (refund.state !== 'succeeded') throw new ConflictException();
-      return store.recordRefund(paymentId,refund.providerRefund,refund.amount);
+      return store.recordRefund(paymentId,refund.providerRefund,refund.amount,requestId);
+    });
+  }
+
+  @Post('events/:id/refund-requests')
+  requestRefund(@Req() request: Request,@Param('id') record: unknown,@Body() input: unknown) {
+    return this.run(request,async (store) => {
+      if (!this.runtime.refundsEnabled) throw new ServiceUnavailableException('Refund initiation is disabled');
+      const paymentId = validate(id,record);
+      const { idempotencyKey,amountMinor } = validate(z.strictObject({ idempotencyKey: id,amountMinor: refundAmount }),input);
+      const payment = await store.refundPayment(paymentId);
+      const config = credentials(this.runtime);
+      if (!payment.providerTransaction || config.mode !== payment.mode) throw new ConflictException();
+      const refundRequest = await store.reserveRefund(paymentId,idempotencyKey,amountMinor);
+      if (refundRequest.status === 'succeeded' || refundRequest.status === 'failed') return refundRequest;
+      if (!refundRequest.providerRefund && Date.now() - refundRequest.createdAt.getTime() >= refundRetryWindowMs) {
+        throw new ConflictException('Refund request requires provider reconciliation');
+      }
+      const refund = refundRequest.providerRefund
+        ? await refreshPaymentRefund(config,refundRequest.providerRefund,payment.providerTransaction,amountMinor,payment.currency,this.runtime.transport)
+        : await requestPaymentRefund(config,refundRequest.id,payment.providerTransaction,amountMinor,payment.currency,this.runtime.transport);
+      if (refund.state !== 'succeeded') return store.updateRefundRequest(paymentId,refundRequest.id,refund.providerRefund,refund.state);
+      await store.recordRefund(paymentId,refund.providerRefund,refund.amount,refundRequest.id);
+      return { ...refundRequest,providerRefund: refund.providerRefund,status: 'succeeded' };
     });
   }
 

@@ -5,13 +5,15 @@ import { parseEnv } from '../../apps/api/dist/env.js';
 const billing = process.argv.includes('--billing');
 const env = parseEnv({ ...process.env,PAYMENT_PUBLIC_API_ORIGIN: 'https://verify.example.invalid',PAYMENT_LIVE_ENABLED: 'true',
   ...(process.env.ERP_VERIFY_API_DATABASE_URL && { DATABASE_URL: process.env.ERP_VERIFY_API_DATABASE_URL }),
-  ...(billing && { PLATFORM_BILLING_STRIPE_KEY: 'sk_live_BillingFixture',PLATFORM_BILLING_WEBHOOK_SECRET: 'whsec_BillingFixture' }) });
+  ...(billing && { PLATFORM_BILLING_STRIPE_KEY: 'sk_live_BillingFixture',PLATFORM_BILLING_WEBHOOK_SECRET: 'whsec_BillingFixture',
+    PLATFORM_BILLING_REFUNDS_ENABLED: 'true' }) });
 const deps = createDependencies(env);
 let session = {};
 let paymentRequests = 0;
 let providerRefunds = 0;
 let lastRefund = {};
 const billingRefunds = new Map();
+const refundSubmissions = new Map();
 
 async function transport(url,config) {
   const endpoint = new URL(String(url));
@@ -27,6 +29,18 @@ async function transport(url,config) {
     return Response.json(session);
   }
   if (endpoint.pathname === '/v1/refunds') {
+    if (billing) {
+      const idempotencyKey = config.headers['Idempotency-Key'];
+      if (!idempotencyKey) throw new Error('Expected refund idempotency key');
+      if (!refundSubmissions.has(idempotencyKey)) {
+        ++providerRefunds;
+        const refund = { id: 're_init' + idempotencyKey.replaceAll('-',''),amount: Number(config.body.get('amount')),
+          currency: 'egp',payment_intent: config.body.get('payment_intent'),status: 'pending' };
+        refundSubmissions.set(idempotencyKey,refund);
+        billingRefunds.set('/v1/refunds/' + refund.id,{ ...refund,status: 'succeeded' });
+      }
+      return Response.json(refundSubmissions.get(idempotencyKey));
+    }
     ++providerRefunds;
     const body = config.body;
     lastRefund = { id: 're_fixture' + providerRefunds,amount: Number(body.get('amount')),currency: 'egp',

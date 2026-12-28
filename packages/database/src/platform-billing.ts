@@ -16,6 +16,7 @@ const checkout = { id: true,provider: true,mode: true,status: true,providerOrder
 const invoice = { id: true,number: true,status: true,amountMinor: true,currency: true,periodStart: true,periodEnd: true,
   paidAt: true } satisfies Prisma.PlatformBillingInvoiceSelect;
 const refundableDecisions = ['activated','outsidePeriod','planIneligible','duplicatePayment','testPayment'];
+const activeRefundStatuses = ['submitting','review','pending'] as const;
 
 export function publicBillingPrices(database: PrismaClient) {
   return database.$queryRaw<{ id: string; code: string; planName: string; planNameArabic: string | null; currency: string;
@@ -30,30 +31,80 @@ export function platformBillingAdmin(database: PrismaClient, actorId: string) {
     where: { id,provider: 'stripe',providerState: 'paid',providerTransaction: { not: null },tenantId: { not: null },
       decision: { in: refundableDecisions } },
   });
+  async function lockedPayment(tx: Prisma.TransactionClient, id: string) {
+    const payment = await refundablePayment(tx,id);
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${payment.providerTransaction},19))::text`;
+    return payment;
+  }
+  async function checkRefundLimit(tx: Prisma.TransactionClient, payment: Awaited<ReturnType<typeof refundablePayment>>,
+    amount: number, excludedRequestId?: string) {
+    const { provider,mode,providerTransaction } = payment;
+    const [refunds,reservations] = await Promise.all([
+      tx.platformBillingEvent.aggregate({ where: { provider,mode,providerTransaction,decision: 'refundRecorded' },_sum: { amountMinor: true } }),
+      tx.platformBillingRefundRequest.aggregate({ where: { paymentEvent: { provider,mode,providerTransaction },
+        status: { in: [...activeRefundStatuses] },id: { not: excludedRequestId } },_sum: { amountMinor: true } }),
+    ]);
+    if ((refunds._sum.amountMinor ?? 0) + (reservations._sum.amountMinor ?? 0) + amount > payment.amountMinor) {
+      throw new OrganizationError('conflict');
+    }
+  }
   return {
+    reserveRefund(id: string, requestId: string, amountMinor: number) {
+      return platformTransaction(database,async (tx) => {
+        const payment = await lockedPayment(tx,id);
+        const existing = await tx.platformBillingRefundRequest.findUnique({ where: { id: requestId } });
+        if (existing) {
+          if (existing.paymentEventId !== id || existing.amountMinor !== amountMinor) throw new OrganizationError('conflict');
+          return existing;
+        }
+        await checkRefundLimit(tx,payment,amountMinor);
+        const refund = await tx.platformBillingRefundRequest.create({ data: { id: requestId,paymentEventId: id,amountMinor,status: 'submitting' } });
+        await tx.platformAudit.createMany({ data: { actorId,action: 'billing.refund.requested',subject: refund.id,
+          metadata: { paymentEventId: id,amountMinor,currency: payment.currency } } });
+        return refund;
+      });
+    },
     refundPayment(id: string) {
       return platformTransaction(database,(tx) => refundablePayment(tx,id));
     },
-    recordRefund(id: string, reference: string, amount: number) {
+    recordRefund(id: string, reference: string, amount: number, requestId?: string) {
       return platformTransaction(database,async (tx) => {
-        const payment = await refundablePayment(tx,id);
+        const payment = await lockedPayment(tx,id);
         const { provider,mode,tenantId,providerOrder,providerTransaction,currency } = payment;
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${providerTransaction},19))::text`;
+        const request = await tx.platformBillingRefundRequest.findFirst({ where: { paymentEventId: id,
+          ...(requestId ? { id: requestId } : { providerRefund: reference }) } });
+        if (requestId && (!request || request.amountMinor !== amount || (request.providerRefund && request.providerRefund !== reference) ||
+          request.status === 'failed')) throw new OrganizationError('conflict');
+        if (requestId && await tx.platformBillingRefundRequest.findFirst({ where: {
+          paymentEventId: id,providerRefund: reference,id: { not: requestId },
+        },select: { id: true } })) throw new OrganizationError('conflict');
+        const matchedRequest = request?.amountMinor === amount && request.status !== 'failed' ? request : undefined;
         const providerEvent = 'refund:' + reference;
         const existing = await tx.platformBillingEvent.findUnique({ where: { provider_mode_providerEvent: { provider,mode,providerEvent } } });
         if (existing) {
           if (existing.decision !== 'refundRecorded' || existing.providerTransaction !== providerTransaction ||
             existing.amountMinor !== amount || existing.currency !== currency) throw new OrganizationError('conflict');
+          if (matchedRequest && matchedRequest.status !== 'succeeded') await tx.platformBillingRefundRequest.update({
+            where: { id: matchedRequest.id },data: { providerRefund: reference,status: 'succeeded' } });
           return existing;
         }
-        const refunds = await tx.platformBillingEvent.aggregate({ where: { provider,mode,providerTransaction,decision: 'refundRecorded' },
-          _sum: { amountMinor: true } });
-        if ((refunds._sum.amountMinor ?? 0) + amount > payment.amountMinor) throw new OrganizationError('conflict');
+        await checkRefundLimit(tx,payment,amount,matchedRequest?.id);
         const recorded = await tx.platformBillingEvent.create({ data: { provider,mode,tenantId,providerOrder,providerTransaction,currency,
           providerEvent,amountMinor: amount,providerState: 'succeeded',decision: 'refundRecorded' } });
         await tx.platformAudit.createMany({ data: { actorId,action: 'billing.refund.recorded',subject: recorded.id,
           metadata: { paymentEventId: payment.id,reference,amountMinor: amount,currency } } });
+        if (matchedRequest) await tx.platformBillingRefundRequest.update({ where: { id: matchedRequest.id },
+          data: { providerRefund: reference,status: 'succeeded' } });
         return recorded;
+      });
+    },
+    updateRefundRequest(id: string, requestId: string, providerRefund: string, status: 'pending' | 'failed') {
+      return platformTransaction(database,async (tx) => {
+        await lockedPayment(tx,id);
+        const request = await tx.platformBillingRefundRequest.findUniqueOrThrow({ where: { id: requestId,paymentEventId: id } });
+        if (request.providerRefund && request.providerRefund !== providerRefund) throw new OrganizationError('conflict');
+        if (request.status === 'succeeded' || request.status === 'failed') return request;
+        return tx.platformBillingRefundRequest.update({ where: { id: requestId },data: { providerRefund,status } });
       });
     },
     dashboard(page: number) {
