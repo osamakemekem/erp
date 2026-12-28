@@ -4,7 +4,7 @@ Updated 2026-12-27. P00 verified locally. P01 hosted acceptance awaits staging. 
 
 | Phases | Verified phases | Tasks | Verified | Implemented pending verification | In progress | Blocked | Not started | Deferred | Remaining |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 14 | 1 | 149 | 104 | 0 | 19 | 7 | 10 | 9 | 45 |
+| 14 | 1 | 150 | 104 | 1 | 19 | 7 | 10 | 9 | 46 |
 
 Counts include parent tasks and registered subtasks. They measure recorded acceptance. Engineering effort is tracked by dependencies, required evidence and release blockers.
 
@@ -61,6 +61,7 @@ Counts include parent tasks and registered subtasks. They measure recorded accep
 | P05-002.07 | Verified. Standard and restricted Chromium recorded a completed synthetic refund through the operator API, replayed it concurrently with one audit entry, rejected invalid cases, and checked the refund row and unchanged invoice and subscription. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52264586073) |
 | P05-002.08 | Verified. Standard and restricted Chromium exercised the default-off operator API, reservation limits, conflicting replays and a pending refund refreshed to success with one synthetic provider submission. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52267674582) |
 | P05-002.09 | Verified. Standard and restricted Chromium checked that initiation is hidden by default, continued a pending request after reload and linked a separate refund manually. [Canonical CI](https://github.com/osamakemekem/erp/actions/runs/52270365135) |
+| P05-002.10 | Implemented. An operator can issue an expiring, one-use fixed discount for one tenant and price. The invoice records the coupon and discount and checkout receives the discounted amount. [Canonical CI pending](https://github.com/osamakemekem/erp/actions/runs/52272070504) |
 | P01-007.01 | Verified. Persisted backup and restore outcomes emit structured timing and failure data. The isolated fixture checked upload and archive integrity failures. |
 | P01-007.02 | Verified. Invalid workbook contents return HTTP 400. Reader deadlines and failures return HTTP 503 with bounded operational logging. Three Jest and nine focused restricted API tests passed. |
 | P01-007.03 | Verified. The worker connected to Redis and completed graceful SIGTERM shutdown in Linux CI. Local Windows readiness passed. |
